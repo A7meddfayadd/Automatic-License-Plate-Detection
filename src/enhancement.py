@@ -286,3 +286,27 @@ def gaussian_filter(
         sigma: standard deviation; ``None`` uses the OpenCV rule of thumb.
     """
     return _to_uint8(filter2d(image, gaussian_kernel(ksize, sigma)))
+
+
+def median_filter(image: np.ndarray, ksize: int = 3) -> np.ndarray:
+    """Median filter: every pixel becomes the median of its ``k x k`` window.
+
+    The median ignores a minority of extreme values, so isolated
+    salt-and-pepper pixels disappear while step edges stay sharp.  It is not a
+    weighted sum, so it cannot be written as a convolution.
+
+    Border: replication (``aaa|abcd|ddd``), the same as ``cv2.medianBlur``.
+
+    Args:
+        image: 2-D ``uint8`` grayscale image.
+        ksize: odd window size.
+    """
+    image = _check_gray(image)
+    ksize = _check_ksize(ksize)
+    r = ksize // 2
+    padded = np.pad(image, r, mode="edge")
+    # windows[y, x] is the k x k neighbourhood centred on pixel (y, x).
+    windows = np.lib.stride_tricks.sliding_window_view(padded, (ksize, ksize))
+    # An odd number of values has a single middle value, so the median is
+    # always an existing integer gray level.
+    return np.median(windows, axis=(-2, -1)).astype(np.uint8)

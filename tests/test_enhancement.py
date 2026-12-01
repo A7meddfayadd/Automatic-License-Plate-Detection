@@ -179,5 +179,24 @@ class GaussianTests(unittest.TestCase):
             self.assertLessEqual(np.abs(ours.astype(int) - reference.astype(int)).max(), 1)
 
 
+class MedianTests(unittest.TestCase):
+    def test_hand_worked_centre(self):
+        # Centre window of PATCH sorted: 1 1 2 2 [2] 3 3 3 3 -> median 2
+        self.assertEqual(enh.median_filter(PATCH, 3)[1, 1], 2)
+
+    def test_matches_opencv_exactly(self):
+        image = random_image()
+        for ksize in (3, 5, 7):
+            self.assertTrue(
+                np.array_equal(enh.median_filter(image, ksize), cv2.medianBlur(image, ksize))
+            )
+
+    def test_removes_salt_noise_where_mean_does_not(self):
+        image = np.zeros((5, 5), dtype=np.uint8)
+        image[2, 2] = 255  # one "salt" pixel
+        self.assertEqual(enh.median_filter(image, 3).max(), 0)
+        self.assertEqual(enh.mean_filter(image, 3)[2, 2], 28)  # 255 / 9 = 28.3
+
+
 if __name__ == "__main__":
     unittest.main()
