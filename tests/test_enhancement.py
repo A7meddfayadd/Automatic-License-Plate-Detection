@@ -104,5 +104,54 @@ class PointTransformTests(unittest.TestCase):
             enh.negative(np.zeros((4, 4, 3), dtype=np.uint8))
 
 
+def random_image(seed: int = 42, shape: tuple[int, int] = (40, 55)) -> np.ndarray:
+    """Reproducible random uint8 test image."""
+    return np.random.default_rng(seed).integers(0, 256, size=shape, dtype=np.uint8)
+
+
+class ConvolutionTests(unittest.TestCase):
+    def test_mean_hand_worked_centre(self):
+        # Centre pixel of PATCH with a 3 x 3 mean kernel:
+        # (1 + 1 + 2 + 2 + 2 + 3 + 3 + 3 + 3) / 9 = 20 / 9 = 2.22 -> rounds to 2
+        kernel = np.ones((3, 3)) / 9.0
+        response = enh.filter2d(PATCH, kernel)
+        print(f"\nfilter2d(PATCH, mean 3x3) centre = {response[1, 1]:.4f}")
+        self.assertAlmostEqual(response[1, 1], 20 / 9)
+        self.assertEqual(enh.mean_filter(PATCH, 3)[1, 1], 2)
+
+    def test_filter2d_matches_opencv(self):
+        # Same border rule (reflect-101) and float output, so the values agree
+        # to floating-point precision.
+        image = random_image()
+        rng = np.random.default_rng(7)
+        for ksize in (3, 5, 7):
+            kernel = rng.normal(size=(ksize, ksize))
+            ours = enh.filter2d(image, kernel)
+            reference = cv2.filter2D(
+                image.astype(np.float64), cv2.CV_64F, kernel,
+                borderType=cv2.BORDER_REFLECT_101,
+            )
+            self.assertLess(np.max(np.abs(ours - reference)), 1e-9)
+
+    def test_output_size_equals_input_size(self):
+        # (N - F + 2P) / S + 1 with N = 40, F = 5, P = 2, S = 1 gives 40.
+        image = random_image(shape=(40, 55))
+        self.assertEqual(enh.filter2d(image, np.ones((5, 5))).shape, (40, 55))
+
+    def test_mean_filter_matches_opencv(self):
+        # cv2.blur rounds in fixed point on uint8, so allow a difference of 1 level.
+        image = random_image()
+        for ksize in (3, 5, 7):
+            diff = np.abs(
+                enh.mean_filter(image, ksize).astype(int)
+                - cv2.blur(image, (ksize, ksize)).astype(int)
+            )
+            self.assertLessEqual(diff.max(), 1)
+
+    def test_rejects_even_kernel(self):
+        with self.assertRaises(ValueError):
+            enh.mean_filter(PATCH, 4)
+
+
 if __name__ == "__main__":
     unittest.main()
