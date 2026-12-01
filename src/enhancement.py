@@ -243,3 +243,46 @@ def mean_filter(image: np.ndarray, ksize: int = 3) -> np.ndarray:
     ksize = _check_ksize(ksize)
     kernel = np.ones((ksize, ksize), dtype=np.float64) / ksize**2
     return _to_uint8(filter2d(image, kernel))
+
+
+def gaussian_kernel(ksize: int, sigma: float | None = None) -> np.ndarray:
+    """Build a normalised ``k x k`` Gaussian kernel.
+
+    1-D weights: ``g(x) = exp(-x**2 / (2 * sigma**2))`` for ``x = -r .. r``,
+    divided by their sum so the kernel adds up to 1 (flat regions keep their
+    brightness).  The 2-D kernel is the outer product ``g g^T``.
+
+    If ``sigma`` is not given, OpenCV's rule of thumb is used:
+    ``sigma = 0.3 * ((ksize - 1) * 0.5 - 1) + 0.8`` (0.8 for 3 x 3, 1.1 for 5 x 5).
+
+    Args:
+        ksize: odd kernel size.
+        sigma: standard deviation in pixels; must be positive if given.
+    """
+    ksize = _check_ksize(ksize)
+    if sigma is None:
+        sigma = 0.3 * ((ksize - 1) * 0.5 - 1) + 0.8
+    if sigma <= 0:
+        raise ValueError("sigma must be positive")
+    x = np.arange(ksize, dtype=np.float64) - ksize // 2
+    g = np.exp(-(x**2) / (2.0 * sigma**2))
+    g /= g.sum()
+    return np.outer(g, g)
+
+
+def gaussian_filter(
+    image: np.ndarray,
+    ksize: int = 3,
+    sigma: float | None = None,
+) -> np.ndarray:
+    """Gaussian smoothing: weighted average with weights falling off with distance.
+
+    Close neighbours count more than far ones, so it blurs edges less than a
+    mean filter of the same size and has no ringing.
+
+    Args:
+        image: 2-D ``uint8`` grayscale image.
+        ksize: odd window size.
+        sigma: standard deviation; ``None`` uses the OpenCV rule of thumb.
+    """
+    return _to_uint8(filter2d(image, gaussian_kernel(ksize, sigma)))

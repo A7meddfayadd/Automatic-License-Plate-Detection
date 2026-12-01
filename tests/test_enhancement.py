@@ -153,5 +153,31 @@ class ConvolutionTests(unittest.TestCase):
             enh.mean_filter(PATCH, 4)
 
 
+class GaussianTests(unittest.TestCase):
+    def test_kernel_hand_worked(self):
+        # ksize 3 -> sigma 0.8; exp(-1 / (2 * 0.64)) = 0.4578
+        # 1-D weights [0.4578, 1, 0.4578] / 1.9156 = [0.2390, 0.5220, 0.2390]
+        kernel = enh.gaussian_kernel(3)
+        print("\ngaussian_kernel(3) =\n", np.round(kernel, 4))
+        self.assertAlmostEqual(kernel.sum(), 1.0)
+        self.assertAlmostEqual(kernel[1, 1], 0.5220**2, places=3)
+        self.assertAlmostEqual(kernel[0, 1], 0.2390 * 0.5220, places=3)
+
+    def test_kernel_matches_opencv(self):
+        for ksize, sigma in ((3, 0.8), (5, 1.1), (7, 2.0)):
+            g = cv2.getGaussianKernel(ksize, sigma)
+            self.assertLess(np.max(np.abs(enh.gaussian_kernel(ksize, sigma) - g @ g.T)), 1e-12)
+
+    def test_filter_matches_opencv(self):
+        # cv2.GaussianBlur uses fixed-point arithmetic on uint8: allow 1 level.
+        image = random_image()
+        for ksize, sigma in ((3, 0.8), (5, 1.1), (7, 2.0)):
+            ours = enh.gaussian_filter(image, ksize, sigma)
+            reference = cv2.GaussianBlur(
+                image, (ksize, ksize), sigma, borderType=cv2.BORDER_REFLECT_101
+            )
+            self.assertLessEqual(np.abs(ours.astype(int) - reference.astype(int)).max(), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
