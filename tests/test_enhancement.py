@@ -198,5 +198,38 @@ class MedianTests(unittest.TestCase):
         self.assertEqual(enh.mean_filter(image, 3)[2, 2], 28)  # 255 / 9 = 28.3
 
 
+class SharpeningTests(unittest.TestCase):
+    def test_laplacian_hand_worked_centre(self):
+        # Centre of PATCH: up 1 + down 3 + left 2 + right 3 - 4 * 2 = 1
+        self.assertAlmostEqual(enh.laplacian(PATCH)[1, 1], 1.0)
+        # Sharpened centre: 2 - 1 * 1 = 1
+        self.assertEqual(enh.laplacian_sharpen(PATCH)[1, 1], 1)
+
+    def test_sobel_hand_worked_centre(self):
+        # gx = (2 - 1) + 2 * (3 - 2) + (3 - 3) = 3
+        # gy = (3 + 2 * 3 + 3) - (1 + 2 * 1 + 2) = 7
+        # |grad| = sqrt(3**2 + 7**2) = 7.6158
+        gx, gy = enh.sobel_gradients(PATCH)
+        self.assertAlmostEqual(gx[1, 1], 3.0)
+        self.assertAlmostEqual(gy[1, 1], 7.0)
+        self.assertAlmostEqual(enh.gradient_magnitude(PATCH)[1, 1], np.sqrt(58))
+
+    def test_laplacian_matches_opencv(self):
+        image = random_image()
+        reference = cv2.Laplacian(image, cv2.CV_64F, ksize=1)
+        self.assertLess(np.max(np.abs(enh.laplacian(image) - reference)), 1e-9)
+
+    def test_sobel_matches_opencv(self):
+        image = random_image()
+        gx, gy = enh.sobel_gradients(image)
+        self.assertLess(np.max(np.abs(gx - cv2.Sobel(image, cv2.CV_64F, 1, 0, ksize=3))), 1e-9)
+        self.assertLess(np.max(np.abs(gy - cv2.Sobel(image, cv2.CV_64F, 0, 1, ksize=3))), 1e-9)
+
+    def test_flat_image_unchanged(self):
+        image = np.full((6, 6), 90, dtype=np.uint8)
+        self.assertTrue(np.array_equal(enh.laplacian_sharpen(image), image))
+        self.assertTrue(np.array_equal(enh.gradient_sharpen(image), image))
+
+
 if __name__ == "__main__":
     unittest.main()
