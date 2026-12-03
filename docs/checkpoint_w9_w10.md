@@ -1,7 +1,7 @@
 # Week 9-10 checkpoint evidence
 
 Course: CSE281 Digital Image Processing. Project: Car License Plate
-Localization. Team size: 5-6 (fill names in the README roles table).
+Localization. Team size: 6; roles and names are in the README.
 
 ## Week 9 - topic settled
 
@@ -10,7 +10,7 @@ Localization. Team size: 5-6 (fill names in the README roles table).
 | Problem and dataset chosen | Car License Plate Detection, 433 photos, 471 boxes, CC0 1.0; `README.md`, `data/README.md` | Done |
 | Dataset checked against criteria | 299 unique scenes, full ground truth, four measured image defects, Colab-feasible; README criteria table and notebook section 2 | Done |
 | Primary metric fixed | per-image box IoU, mean +/- std and hit@0.5; count error secondary; justified in `README.md` | Done |
-| Roles assigned | six roles in `README.md` (names still `TBD`) | Done |
+| Roles assigned | six roles with names in `README.md` | Done |
 | Repository created | modular layout, `.gitignore`, `requirements.txt`, `configs/baselines.yaml` | Done |
 
 ## Week 10 - baselines ready
@@ -20,6 +20,7 @@ Localization. Team size: 5-6 (fill names in the README roles table).
 | Image analysis finished | `notebooks/01_image_analysis.ipynb` (executed, outputs included); seven figures in `experiments/figures/`; findings in `experiments/week10_findings.md` | Done |
 | Development/test split with ground truth | `data/splits/dev_test.json`: 209 dev / 90 test unique scenes, seed 42, duplicate groups kept together | Done |
 | Metric functions tested | `tests/test_metrics.py`: 7 hand-worked cases pass (`python -m unittest discover -s tests -v`) | Done |
+| Controlled degradation | `src/data.py`: Gaussian, salt-pepper, speckle and Poisson with seed 42; checked by `tests/test_data.py` | Done |
 | Both baselines measured | `python -m src.evaluate`; results in `experiments/baselines_dev_results.md`, per-image rows in `baselines_dev.csv`, log in `experiment_log.csv` | Done |
 
 ## Baseline numbers (development set, 209 unique scenes)
@@ -61,9 +62,8 @@ python -m nbconvert --to notebook --execute --inplace notebooks/01_image_analysi
 
 ## Open items before Week 14
 
-- Replace `TBD` team names in `README.md`; update the `author` field in
-  `configs/baselines.yaml` and the two rows already written to
-  `experiments/experiment_log.csv`.
+- Replace the short names in the README contribution table and in
+  `configs/baselines.yaml` with full names before the Week-14 submission.
 - Two duplicate groups disagree on the plate count; the canonical copy is used
   and the disagreement is reported as label noise.
 - The representative "noisy" scene is a screenshot of an image-editing
@@ -71,5 +71,6 @@ python -m nbconvert --to notebook --execute --inplace notebooks/01_image_analysi
   sample.
 - The test split has not been evaluated by any command; keep it that way until
   Week 13.
-- Weeks 11-12 must add Pipelines A/B/C, the remaining modules, NumPy
-  implementations with hand-worked 3x3/5x5 checks, tuning and four ablations.
+- Weeks 11-12 must add Pipelines A/B/C, the remaining modules, the
+  enhancement comparison experiments, NumPy implementations with hand-worked
+  3x3/5x5 checks, tuning and four ablations.

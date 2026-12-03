@@ -1,8 +1,10 @@
-"""Consistent image loading, ground-truth parsing and leakage-free splits.
+"""Consistent loading, ground truth, splits and controlled degradation.
 
 Every module must load images through :func:`load_image`.  The dataset mixes
 8-bit RGB, 8-bit RGBA and 16-bit RGBA PNGs, so the loader normalises all of
-them to either RGB uint8 0-255 or grayscale uint8 0-255.
+them to either RGB uint8 0-255 or grayscale uint8 0-255.  The degradation
+functions add Gaussian, salt-and-pepper, speckle or Poisson noise with a
+fixed seed so restoration quality can be measured reproducibly.
 """
 
 from __future__ import annotations
@@ -247,3 +249,150 @@ def get_split_samples(
     if len(selected) != len(names):
         raise AssertionError("split names do not match the dataset")
     return selected
+
+
+# --------------------------------------------------------------------------
+# Controlled degradation
+# --------------------------------------------------------------------------
+
+NOISE_TYPES = ("gaussian", "salt_pepper", "speckle", "poisson")
+
+
+def _as_uint8(image: np.ndarray) -> np.ndarray:
+    """Return ``image`` as a 2-D gray or 3-D colour uint8 array, or raise."""
+    image = np.asarray(image)
+    if image.dtype != np.uint8:
+        raise ValueError(f"expected uint8 image, got {image.dtype}")
+    if image.ndim not in (2, 3):
+        raise ValueError(f"expected 2-D gray or 3-D colour image, got {image.shape}")
+    return image
+
+
+def _clip_to_uint8(values: np.ndarray) -> np.ndarray:
+    """Round and clip a float image to uint8 0-255."""
+    return np.clip(np.rint(values), 0, 255).astype(np.uint8)
+
+
+def add_gaussian_noise(
+    image: np.ndarray,
+    sigma: float = 10.0,
+    seed: int = SEED,
+) -> np.ndarray:
+    """Add zero-mean Gaussian noise with standard deviation ``sigma`` levels.
+
+    Args:
+        image: 2-D gray or 3-D colour ``uint8`` image.
+        sigma: noise standard deviation in gray levels (0 gives a copy).
+        seed: random seed, fixed so the degraded copy is reproducible.
+    """
+    if sigma < 0:
+        raise ValueError("sigma must be non-negative")
+    pixels = _as_uint8(image).astype(np.float64)
+    rng = np.random.default_rng(seed)
+    return _clip_to_uint8(pixels + rng.normal(0.0, sigma, size=pixels.shape))
+
+
+def add_salt_pepper_noise(
+    image: np.ndarray,
+    amount: float = 0.02,
+    seed: int = SEED,
+) -> np.ndarray:
+    """Set a random ``amount`` fraction of pixels to 0 or 255.
+
+    Half of the affected pixels become salt (255) and half pepper (0), so a
+    100 x 100 image with ``amount=0.10`` changes about 1,000 pixels.
+
+    Args:
+        image: 2-D gray or 3-D colour ``uint8`` image.
+        amount: fraction of pixels to corrupt, in ``[0, 1]``.
+        seed: random seed, fixed so the degraded copy is reproducible.
+    """
+    if not 0.0 <= amount <= 1.0:
+        raise ValueError("amount must be in [0, 1]")
+    pixels = _as_uint8(image)
+    noisy = pixels.copy()
+    rng = np.random.default_rng(seed)
+    draw = rng.random(pixels.shape[:2])
+    salt = draw < amount / 2.0
+    pepper = (draw >= amount / 2.0) & (draw < amount)
+    noisy[salt] = 255
+    noisy[pepper] = 0
+    return noisy
+
+
+def add_speckle_noise(
+    image: np.ndarray,
+    sigma: float = 0.1,
+    seed: int = SEED,
+) -> np.ndarray:
+    """Multiply each pixel by ``1 + N(0, sigma)`` (multiplicative noise).
+
+    Args:
+        image: 2-D gray or 3-D colour ``uint8`` image.
+        sigma: relative standard deviation (0 gives a copy).
+        seed: random seed, fixed so the degraded copy is reproducible.
+    """
+    if sigma < 0:
+        raise ValueError("sigma must be non-negative")
+    pixels = _as_uint8(image).astype(np.float64)
+    rng = np.random.default_rng(seed)
+    gain = 1.0 + rng.normal(0.0, sigma, size=pixels.shape)
+    return _clip_to_uint8(pixels * gain)
+
+
+def add_poisson_noise(
+    image: np.ndarray,
+    scale: float = 1.0,
+    seed: int = SEED,
+) -> np.ndarray:
+    """Apply photon (Poisson) noise; ``scale`` is counts per gray level.
+
+    A larger ``scale`` means more photons and therefore less noise; black
+    pixels have no photons and stay black.
+
+    Args:
+        image: 2-D gray or 3-D colour ``uint8`` image.
+        scale: photon counts per gray level, must be positive.
+        seed: random seed, fixed so the degraded copy is reproducible.
+    """
+    if scale <= 0:
+        raise ValueError("scale must be positive")
+    pixels = _as_uint8(image).astype(np.float64)
+    rng = np.random.default_rng(seed)
+    counts = rng.poisson(pixels * scale)
+    return _clip_to_uint8(counts / scale)
+
+
+def degrade_image(
+    image: np.ndarray,
+    noise_type: str = "gaussian",
+    level: float | None = None,
+    seed: int = SEED,
+) -> np.ndarray:
+    """Return a degraded copy with a known noise type and level.
+
+    ``level`` is interpreted per noise type: sigma in gray levels for
+    ``gaussian`` (default 10.0), affected pixel fraction for ``salt_pepper``
+    (default 0.02), relative sigma for ``speckle`` (default 0.1), and photon
+    scale for ``poisson`` (default 1.0).  The same seed always gives the same
+    output.
+
+    Args:
+        image: 2-D gray or 3-D colour ``uint8`` image.
+        noise_type: one of ``NOISE_TYPES``.
+        level: noise level, with the meaning described above.
+        seed: random seed.
+    """
+    if noise_type == "gaussian":
+        sigma = 10.0 if level is None else level
+        return add_gaussian_noise(image, sigma, seed=seed)
+    if noise_type == "salt_pepper":
+        amount = 0.02 if level is None else level
+        return add_salt_pepper_noise(image, amount, seed=seed)
+    if noise_type == "speckle":
+        sigma = 0.1 if level is None else level
+        return add_speckle_noise(image, sigma, seed=seed)
+    if noise_type == "poisson":
+        scale = 1.0 if level is None else level
+        return add_poisson_noise(image, scale, seed=seed)
+    raise ValueError(f"unknown noise type: {noise_type}; choose from {NOISE_TYPES}")
