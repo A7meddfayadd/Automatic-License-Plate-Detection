@@ -310,3 +310,68 @@ def median_filter(image: np.ndarray, ksize: int = 3) -> np.ndarray:
     # An odd number of values has a single middle value, so the median is
     # always an existing integer gray level.
     return np.median(windows, axis=(-2, -1)).astype(np.uint8)
+
+
+# --------------------------------------------------------------------------
+# Sharpening
+# --------------------------------------------------------------------------
+
+LAPLACIAN_KERNEL = np.array([[0, 1, 0], [1, -4, 1], [0, 1, 0]], dtype=np.float64)
+SOBEL_X = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=np.float64)
+SOBEL_Y = SOBEL_X.T  # [[-1, -2, -1], [0, 0, 0], [1, 2, 1]]
+
+
+def laplacian(image: np.ndarray) -> np.ndarray:
+    """Second derivative ``f(x+1) + f(x-1) + f(y+1) + f(y-1) - 4 f(x, y)``.
+
+    Zero in flat regions and on constant slopes, large on both sides of an
+    edge.  Returns the signed float64 response (not clipped), which equals
+    ``cv2.Laplacian(image, cv2.CV_64F, ksize=1)``.
+    """
+    return filter2d(image, LAPLACIAN_KERNEL)
+
+
+def laplacian_sharpen(image: np.ndarray, strength: float = 1.0) -> np.ndarray:
+    """Laplacian sharpening: ``g = f - strength * laplacian(f)``.
+
+    The kernel centre is negative, so the Laplacian is subtracted: a pixel
+    brighter than its neighbours gets brighter, a darker one gets darker, which
+    raises contrast across edges.  Noise is amplified as well.
+
+    Args:
+        image: 2-D ``uint8`` grayscale image.
+        strength: how much of the Laplacian to subtract (1.0 = classic form).
+    """
+    image = _check_gray(image)
+    return _to_uint8(image.astype(np.float64) - strength * laplacian(image))
+
+
+def sobel_gradients(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Sobel first derivatives ``(gx, gy)`` as signed float64 arrays.
+
+    ``gx`` responds to vertical edges (change from left to right) and ``gy``
+    to horizontal edges.  The 1-2-1 weights smooth across the edge direction.
+    """
+    return filter2d(image, SOBEL_X), filter2d(image, SOBEL_Y)
+
+
+def gradient_magnitude(image: np.ndarray) -> np.ndarray:
+    """Gradient magnitude ``sqrt(gx**2 + gy**2)`` as float64."""
+    gx, gy = sobel_gradients(image)
+    return np.hypot(gx, gy)
+
+
+def gradient_sharpen(image: np.ndarray, weight: float = 0.25) -> np.ndarray:
+    """Gradient sharpening: ``g = f + weight * |grad f|``.
+
+    Adds the edge strength back to the image so that edges stand out and flat
+    areas (where the gradient is zero) are untouched.  Unlike the Laplacian,
+    it does not create dark/bright double lines and is less sensitive to
+    single-pixel noise.
+
+    Args:
+        image: 2-D ``uint8`` grayscale image.
+        weight: scale of the added gradient magnitude.
+    """
+    image = _check_gray(image)
+    return _to_uint8(image.astype(np.float64) + weight * gradient_magnitude(image))
