@@ -104,5 +104,99 @@ class PointTransformTests(unittest.TestCase):
             enh.negative(np.zeros((4, 4, 3), dtype=np.uint8))
 
 
+def random_image(seed: int = 42, shape: tuple[int, int] = (40, 55)) -> np.ndarray:
+    """Reproducible random uint8 test image."""
+    return np.random.default_rng(seed).integers(0, 256, size=shape, dtype=np.uint8)
+
+
+class ConvolutionTests(unittest.TestCase):
+    def test_mean_hand_worked_centre(self):
+        # Centre pixel of PATCH with a 3 x 3 mean kernel:
+        # (1 + 1 + 2 + 2 + 2 + 3 + 3 + 3 + 3) / 9 = 20 / 9 = 2.22 -> rounds to 2
+        kernel = np.ones((3, 3)) / 9.0
+        response = enh.filter2d(PATCH, kernel)
+        print(f"\nfilter2d(PATCH, mean 3x3) centre = {response[1, 1]:.4f}")
+        self.assertAlmostEqual(response[1, 1], 20 / 9)
+        self.assertEqual(enh.mean_filter(PATCH, 3)[1, 1], 2)
+
+    def test_filter2d_matches_opencv(self):
+        # Same border rule (reflect-101) and float output, so the values agree
+        # to floating-point precision.
+        image = random_image()
+        rng = np.random.default_rng(7)
+        for ksize in (3, 5, 7):
+            kernel = rng.normal(size=(ksize, ksize))
+            ours = enh.filter2d(image, kernel)
+            reference = cv2.filter2D(
+                image.astype(np.float64), cv2.CV_64F, kernel,
+                borderType=cv2.BORDER_REFLECT_101,
+            )
+            self.assertLess(np.max(np.abs(ours - reference)), 1e-9)
+
+    def test_output_size_equals_input_size(self):
+        # (N - F + 2P) / S + 1 with N = 40, F = 5, P = 2, S = 1 gives 40.
+        image = random_image(shape=(40, 55))
+        self.assertEqual(enh.filter2d(image, np.ones((5, 5))).shape, (40, 55))
+
+    def test_mean_filter_matches_opencv(self):
+        # cv2.blur rounds in fixed point on uint8, so allow a difference of 1 level.
+        image = random_image()
+        for ksize in (3, 5, 7):
+            diff = np.abs(
+                enh.mean_filter(image, ksize).astype(int)
+                - cv2.blur(image, (ksize, ksize)).astype(int)
+            )
+            self.assertLessEqual(diff.max(), 1)
+
+    def test_rejects_even_kernel(self):
+        with self.assertRaises(ValueError):
+            enh.mean_filter(PATCH, 4)
+
+
+class GaussianTests(unittest.TestCase):
+    def test_kernel_hand_worked(self):
+        # ksize 3 -> sigma 0.8; exp(-1 / (2 * 0.64)) = 0.4578
+        # 1-D weights [0.4578, 1, 0.4578] / 1.9156 = [0.2390, 0.5220, 0.2390]
+        kernel = enh.gaussian_kernel(3)
+        print("\ngaussian_kernel(3) =\n", np.round(kernel, 4))
+        self.assertAlmostEqual(kernel.sum(), 1.0)
+        self.assertAlmostEqual(kernel[1, 1], 0.5220**2, places=3)
+        self.assertAlmostEqual(kernel[0, 1], 0.2390 * 0.5220, places=3)
+
+    def test_kernel_matches_opencv(self):
+        for ksize, sigma in ((3, 0.8), (5, 1.1), (7, 2.0)):
+            g = cv2.getGaussianKernel(ksize, sigma)
+            self.assertLess(np.max(np.abs(enh.gaussian_kernel(ksize, sigma) - g @ g.T)), 1e-12)
+
+    def test_filter_matches_opencv(self):
+        # cv2.GaussianBlur uses fixed-point arithmetic on uint8: allow 1 level.
+        image = random_image()
+        for ksize, sigma in ((3, 0.8), (5, 1.1), (7, 2.0)):
+            ours = enh.gaussian_filter(image, ksize, sigma)
+            reference = cv2.GaussianBlur(
+                image, (ksize, ksize), sigma, borderType=cv2.BORDER_REFLECT_101
+            )
+            self.assertLessEqual(np.abs(ours.astype(int) - reference.astype(int)).max(), 1)
+
+
+class MedianTests(unittest.TestCase):
+    def test_hand_worked_centre(self):
+        # Centre window of PATCH sorted: 1 1 2 2 [2] 3 3 3 3 -> median 2
+        self.assertEqual(enh.median_filter(PATCH, 3)[1, 1], 2)
+
+    def test_matches_opencv_exactly(self):
+        image = random_image()
+        for ksize in (3, 5, 7):
+            self.assertTrue(
+                np.array_equal(enh.median_filter(image, ksize), cv2.medianBlur(image, ksize))
+            )
+
+    def test_removes_salt_noise_where_mean_does_not(self):
+        image = np.zeros((5, 5), dtype=np.uint8)
+        image[2, 2] = 255  # one "salt" pixel
+        self.assertEqual(enh.median_filter(image, 3).max(), 0)
+        self.assertEqual(enh.mean_filter(image, 3)[2, 2], 28)  # 255 / 9 = 28.3
+
+
 if __name__ == "__main__":
     unittest.main()

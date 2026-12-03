@@ -10,11 +10,17 @@ Point transformations map each gray level ``r`` to a new level ``s = T(r)``
 independently of its neighbours, so they are implemented with a 256-entry
 look-up table (LUT): ``output = lut[image]``.
 
+Neighbourhood filters (smoothing) slide a ``k x k`` window over the image.
+Pixels outside the border are filled by reflection without repeating the edge
+(``dcb|abcd|cba``), which is OpenCV's default ``BORDER_REFLECT_101`` and NumPy's
+``np.pad(mode="reflect")``.  The median filter is the exception: it uses
+replication (``aaa|abcd|ddd``) because that is what ``cv2.medianBlur`` does.
+
 NumPy implementations checked against a library (see tests/test_enhancement.py):
     * :func:`histogram`             vs ``cv2.calcHist``
     * :func:`histogram_equalization` vs ``cv2.equalizeHist``
-
-Smoothing and sharpening filters are added in the next step.
+    * :func:`filter2d`              vs ``cv2.filter2D``
+    * :func:`median_filter`         vs ``cv2.medianBlur``
 """
 
 from __future__ import annotations
@@ -164,3 +170,143 @@ def histogram_equalization(image: np.ndarray) -> np.ndarray:
     values = (cdf - hist[k0]).astype(np.float32) * scale
     values[:k0] = 0  # levels darker than k0 never occur
     return _apply_lut(image, values)
+
+
+# --------------------------------------------------------------------------
+# Spatial filtering (smoothing)
+# --------------------------------------------------------------------------
+
+
+def _check_ksize(ksize: int) -> int:
+    """Raise ``ValueError`` unless ``ksize`` is a positive odd integer."""
+    if int(ksize) != ksize or ksize < 1 or ksize % 2 == 0:
+        raise ValueError(f"kernel size must be a positive odd integer, got {ksize}")
+    return int(ksize)
+
+
+def _to_uint8(values: np.ndarray) -> np.ndarray:
+    """Round to the nearest integer and clip to 0-255."""
+    return np.clip(np.rint(values), 0, MAX_LEVEL).astype(np.uint8)
+
+
+def filter2d(image: np.ndarray, kernel: np.ndarray) -> np.ndarray:
+    """Slide ``kernel`` over ``image`` and return the float64 response.
+
+    For every pixel ``(y, x)`` the output is
+
+        ``g(y, x) = sum_i sum_j w(i, j) * f(y + i - r, x + j - r)``
+
+    where ``r = k // 2`` is the kernel radius.  This is correlation, exactly
+    what ``cv2.filter2D`` computes; for the symmetric kernels used here
+    (mean, Gaussian, Laplacian) it equals convolution.
+
+    Instead of looping over the pixels, the code loops over the ``k * k``
+    kernel weights and adds one shifted copy of the padded image per weight.
+    The output has the same size as the input because the image is padded by
+    ``r`` pixels on each side: ``(N - k + 2r) / 1 + 1 = N``.
+
+    Args:
+        image: 2-D ``uint8`` grayscale image.
+        kernel: 2-D array with odd height and width.
+
+    Returns:
+        float64 array of the same shape as ``image`` (not rounded or clipped).
+    """
+    image = _check_gray(image)
+    kernel = np.asarray(kernel, dtype=np.float64)
+    if kernel.ndim != 2:
+        raise ValueError("kernel must be 2-D")
+    k_h, k_w = kernel.shape
+    _check_ksize(k_h)
+    _check_ksize(k_w)
+    r_y, r_x = k_h // 2, k_w // 2
+    padded = np.pad(image.astype(np.float64), ((r_y, r_y), (r_x, r_x)), mode="reflect")
+
+    height, width = image.shape
+    output = np.zeros((height, width), dtype=np.float64)
+    for i in range(k_h):
+        for j in range(k_w):
+            output += kernel[i, j] * padded[i : i + height, j : j + width]
+    return output
+
+
+def mean_filter(image: np.ndarray, ksize: int = 3) -> np.ndarray:
+    """Box (mean) filter: every pixel becomes the average of its ``k x k`` window.
+
+    Kernel: ``ones((k, k)) / k**2``.  Removes Gaussian-like noise but blurs
+    edges, and one extreme (salt-and-pepper) pixel still moves the average.
+
+    Args:
+        image: 2-D ``uint8`` grayscale image.
+        ksize: odd window size (3, 5, 7, ...).
+    """
+    ksize = _check_ksize(ksize)
+    kernel = np.ones((ksize, ksize), dtype=np.float64) / ksize**2
+    return _to_uint8(filter2d(image, kernel))
+
+
+def gaussian_kernel(ksize: int, sigma: float | None = None) -> np.ndarray:
+    """Build a normalised ``k x k`` Gaussian kernel.
+
+    1-D weights: ``g(x) = exp(-x**2 / (2 * sigma**2))`` for ``x = -r .. r``,
+    divided by their sum so the kernel adds up to 1 (flat regions keep their
+    brightness).  The 2-D kernel is the outer product ``g g^T``.
+
+    If ``sigma`` is not given, OpenCV's rule of thumb is used:
+    ``sigma = 0.3 * ((ksize - 1) * 0.5 - 1) + 0.8`` (0.8 for 3 x 3, 1.1 for 5 x 5).
+
+    Args:
+        ksize: odd kernel size.
+        sigma: standard deviation in pixels; must be positive if given.
+    """
+    ksize = _check_ksize(ksize)
+    if sigma is None:
+        sigma = 0.3 * ((ksize - 1) * 0.5 - 1) + 0.8
+    if sigma <= 0:
+        raise ValueError("sigma must be positive")
+    x = np.arange(ksize, dtype=np.float64) - ksize // 2
+    g = np.exp(-(x**2) / (2.0 * sigma**2))
+    g /= g.sum()
+    return np.outer(g, g)
+
+
+def gaussian_filter(
+    image: np.ndarray,
+    ksize: int = 3,
+    sigma: float | None = None,
+) -> np.ndarray:
+    """Gaussian smoothing: weighted average with weights falling off with distance.
+
+    Close neighbours count more than far ones, so it blurs edges less than a
+    mean filter of the same size and has no ringing.
+
+    Args:
+        image: 2-D ``uint8`` grayscale image.
+        ksize: odd window size.
+        sigma: standard deviation; ``None`` uses the OpenCV rule of thumb.
+    """
+    return _to_uint8(filter2d(image, gaussian_kernel(ksize, sigma)))
+
+
+def median_filter(image: np.ndarray, ksize: int = 3) -> np.ndarray:
+    """Median filter: every pixel becomes the median of its ``k x k`` window.
+
+    The median ignores a minority of extreme values, so isolated
+    salt-and-pepper pixels disappear while step edges stay sharp.  It is not a
+    weighted sum, so it cannot be written as a convolution.
+
+    Border: replication (``aaa|abcd|ddd``), the same as ``cv2.medianBlur``.
+
+    Args:
+        image: 2-D ``uint8`` grayscale image.
+        ksize: odd window size.
+    """
+    image = _check_gray(image)
+    ksize = _check_ksize(ksize)
+    r = ksize // 2
+    padded = np.pad(image, r, mode="edge")
+    # windows[y, x] is the k x k neighbourhood centred on pixel (y, x).
+    windows = np.lib.stride_tricks.sliding_window_view(padded, (ksize, ksize))
+    # An odd number of values has a single middle value, so the median is
+    # always an existing integer gray level.
+    return np.median(windows, axis=(-2, -1)).astype(np.uint8)
