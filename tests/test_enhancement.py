@@ -231,5 +231,26 @@ class SharpeningTests(unittest.TestCase):
         self.assertTrue(np.array_equal(enh.gradient_sharpen(image), image))
 
 
+class GrayscaleTests(unittest.TestCase):
+    def test_hand_worked_pixel(self):
+        # (R, G, B) = (100, 150, 200):
+        # 0.299 * 100 + 0.587 * 150 + 0.114 * 200 = 29.9 + 88.05 + 22.8 = 140.75 -> 141
+        rgb = np.array([[[100, 150, 200], [0, 0, 0], [255, 255, 255]]], dtype=np.uint8)
+        self.assertTrue(np.array_equal(enh.to_grayscale(rgb), np.array([[141, 0, 255]])))
+
+    def test_matches_opencv(self):
+        # OpenCV rounds in 14-bit fixed point: allow a difference of 1 level.
+        rgb = np.random.default_rng(3).integers(0, 256, size=(40, 55, 3), dtype=np.uint8)
+        diff = np.abs(
+            enh.to_grayscale(rgb).astype(int)
+            - cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(int)
+        )
+        self.assertLessEqual(diff.max(), 1)
+
+    def test_rejects_gray_input(self):
+        with self.assertRaises(ValueError):
+            enh.to_grayscale(PATCH)
+
+
 if __name__ == "__main__":
     unittest.main()
