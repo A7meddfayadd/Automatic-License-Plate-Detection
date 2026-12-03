@@ -71,6 +71,13 @@ detector and is reported with the results.
 Frozen in `data/splits/dev_test.json`, seed 42. No duplicate group straddles
 the two sets.
 
+### Controlled degradation
+
+`src/data.py` generates degraded copies with a fixed seed for four known noise
+models: Gaussian, salt-and-pepper, speckle and Poisson, each at a chosen level.
+`tests/test_data.py` checks the level of every model. These copies are the
+input to the restoration and robustness experiments in Weeks 11-12.
+
 ### Baselines on the development set
 
 Both baselines follow the specification: threshold raw grayscale intensity,
@@ -119,10 +126,13 @@ data/get_dataset.py             extract and validate the dataset
 data/README.md                  source, licence, duplicate audit
 data/splits/dev_test.json       frozen duplicate-aware split
 notebooks/01_image_analysis.ipynb   executed Week-10 analysis
-src/data.py                     consistent loader, boxes, split
+src/data.py                     loader, boxes, split, controlled degradation
 src/metrics.py                  MSE, PSNR, mask/box IoU, count error
+src/enhancement.py              histograms, point transforms, smoothing
 src/pipeline.py                 the two baselines
 src/evaluate.py                 dev evaluation, log, figure
+tests/test_data.py              controlled-degradation checks
+tests/test_enhancement.py       hand-worked and OpenCV-matched checks
 tests/test_metrics.py           hand-worked metric checks
 experiments/                    log, per-image CSV, summary, findings, figures
 docs/checkpoint_w9_w10.md       evidence for both checkpoints
@@ -130,8 +140,9 @@ app/                            demo app (Weeks 13-14)
 report/                         report PDF and slides (Weeks 13-14)
 ```
 
-Weeks 11-12 add `enhancement.py`, `restoration.py`, `frequency.py`,
-`segmentation.py`, `morphology.py`, `run_pipeline.py` and Pipelines A/B/C.
+Weeks 11-12 add `restoration.py`, `frequency.py`, `segmentation.py`,
+`morphology.py`, `run_pipeline.py` and Pipelines A/B/C. `enhancement.py`
+already covers histograms, point transformations and smoothing.
 
 ## Setup and commands
 
@@ -169,7 +180,7 @@ Teams of six; for teams of five, merge the Tech Lead and Data/Baseline roles.
 | 6  | Morphology & Evaluation Engineer | habiba | failure-case review, evaluation plan, later demo |
 
 Every member still owes at least two NumPy implementations and one experiment,
-as required by the specification. Replace `TBD` before the Week-14 submission.
+as required by the specification.
 
 ### Contribution table template (report)
 
@@ -187,7 +198,8 @@ as required by the specification. Replace `TBD` before the Week-14 submission.
 - **Week 9 - done:** topic and dataset settled, metric fixed, roles assigned,
   repository and config created.
 - **Week 10 - done:** image analysis frozen, dev/test split with ground truth,
-  metric functions tested by hand, both baselines measured.
+  metric functions tested by hand, both baselines measured, controlled
+  degradation available.
 - **Weeks 11-12:** Pipelines A/B/C; NumPy implementations checked against
   OpenCV; kernel/cutoff/threshold/structuring-element tuning; four ablations.
 - **Week 13:** single test-set evaluation, failure analysis of worst images,
