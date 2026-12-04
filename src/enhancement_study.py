@@ -86,6 +86,7 @@ def run_study(samples: list[data.Sample]) -> list[dict]:
     scores: dict[tuple, dict[str, list[float]]] = {}
 
     def add(key: tuple, psnr: float, mse: float, seconds: float) -> None:
+        """Store one image's PSNR, MSE and filter time under its configuration."""
         entry = scores.setdefault(key, {"psnr": [], "mse": [], "time": []})
         entry["psnr"].append(psnr)
         entry["mse"].append(mse)
@@ -589,6 +590,7 @@ FINDINGS: list[str] = [
 def median_plate_example(samples: list[data.Sample]) -> data.Sample:
     """Single-plate scene whose plate size is closest to the dataset median (69 x 25)."""
     def distance(sample: data.Sample) -> tuple[float, str]:
+        """Pixel distance of the plate size from 69 x 25; the name breaks ties."""
         x1, y1, x2, y2 = sample.boxes[0]
         return abs((x2 - x1) - 69) + abs((y2 - y1) - 25), sample.name
 
@@ -608,6 +610,7 @@ def load_summary_csv() -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the smoothing and point studies on the dev split and write all outputs."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--reuse-summary",

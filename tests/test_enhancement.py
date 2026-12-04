@@ -27,6 +27,8 @@ PATCH = np.array(
 
 
 class HistogramTests(unittest.TestCase):
+    """Histogram counts: hand-worked patch and cv2.calcHist."""
+
     def test_hand_worked_patch(self):
         # Level 1 appears 2 times, level 2 appears 3 times, level 3 appears 4 times.
         hist = enh.histogram(PATCH)
@@ -44,6 +46,8 @@ class HistogramTests(unittest.TestCase):
 
 
 class HistogramEqualizationTests(unittest.TestCase):
+    """Equalization: hand-worked patch and cv2.equalizeHist."""
+
     def test_hand_worked_patch(self):
         # N = 9, darkest level k0 = 1 with h[k0] = 2, scale = 255 / (9 - 2) = 36.43
         #   level 1: cdf 2 -> (2 - 2) * 36.43 = 0
@@ -76,6 +80,8 @@ class HistogramEqualizationTests(unittest.TestCase):
 
 
 class PointTransformTests(unittest.TestCase):
+    """Negative, log, gamma and contrast stretching look-up tables."""
+
     def test_negative(self):
         self.assertTrue(np.array_equal(enh.negative(PATCH), 255 - PATCH))
         self.assertTrue(np.array_equal(enh.negative(PATCH), cv2.bitwise_not(PATCH)))
@@ -110,6 +116,8 @@ def random_image(seed: int = 42, shape: tuple[int, int] = (40, 55)) -> np.ndarra
 
 
 class ConvolutionTests(unittest.TestCase):
+    """filter2d and the mean filter: hand-worked centre, cv2.filter2D, cv2.blur."""
+
     def test_mean_hand_worked_centre(self):
         # Centre pixel of PATCH with a 3 x 3 mean kernel:
         # (1 + 1 + 2 + 2 + 2 + 3 + 3 + 3 + 3) / 9 = 20 / 9 = 2.22 -> rounds to 2
@@ -154,6 +162,8 @@ class ConvolutionTests(unittest.TestCase):
 
 
 class GaussianTests(unittest.TestCase):
+    """Gaussian kernel weights and filter against cv2.GaussianBlur."""
+
     def test_kernel_hand_worked(self):
         # ksize 3 -> sigma 0.8; exp(-1 / (2 * 0.64)) = 0.4578
         # 1-D weights [0.4578, 1, 0.4578] / 1.9156 = [0.2390, 0.5220, 0.2390]
@@ -180,6 +190,8 @@ class GaussianTests(unittest.TestCase):
 
 
 class MedianTests(unittest.TestCase):
+    """Median filter: hand-worked centre, cv2.medianBlur, salt noise."""
+
     def test_hand_worked_centre(self):
         # Centre window of PATCH sorted: 1 1 2 2 [2] 3 3 3 3 -> median 2
         self.assertEqual(enh.median_filter(PATCH, 3)[1, 1], 2)
@@ -199,6 +211,8 @@ class MedianTests(unittest.TestCase):
 
 
 class SharpeningTests(unittest.TestCase):
+    """Laplacian and Sobel: hand-worked centre and OpenCV."""
+
     def test_laplacian_hand_worked_centre(self):
         # Centre of PATCH: up 1 + down 3 + left 2 + right 3 - 4 * 2 = 1
         self.assertAlmostEqual(enh.laplacian(PATCH)[1, 1], 1.0)
@@ -232,6 +246,8 @@ class SharpeningTests(unittest.TestCase):
 
 
 class GrayscaleTests(unittest.TestCase):
+    """RGB to gray: hand-worked pixel and cv2.cvtColor."""
+
     def test_hand_worked_pixel(self):
         # (R, G, B) = (100, 150, 200):
         # 0.299 * 100 + 0.587 * 150 + 0.114 * 200 = 29.9 + 88.05 + 22.8 = 140.75 -> 141

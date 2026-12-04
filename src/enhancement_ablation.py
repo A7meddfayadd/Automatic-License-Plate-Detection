@@ -343,6 +343,7 @@ def write_results_md(rows: list[dict], n_scenes: int) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the with/without-enhancement ablation on the dev split and write outputs."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.parse_args(argv)
 

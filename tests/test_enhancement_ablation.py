@@ -22,6 +22,8 @@ def synthetic_plate() -> tuple[np.ndarray, np.ndarray]:
 
 
 class VariantTests(unittest.TestCase):
+    """Every enhancement variant keeps size and type; 'none' changes nothing."""
+
     def test_every_variant_keeps_shape_and_dtype(self):
         image = np.random.default_rng(42).integers(0, 256, (40, 55), dtype=np.uint8)
         for name, enhance in abl.VARIANTS.items():
@@ -39,6 +41,8 @@ class VariantTests(unittest.TestCase):
 
 
 class ScoreTests(unittest.TestCase):
+    """Scoring a pipeline on a synthetic plate whose IoU is known."""
+
     def test_trivial_baseline_finds_synthetic_plate(self):
         # Bright plate (220) on dark background (40): threshold 127 keeps exactly
         # the plate, so the predicted box equals the reference box -> IoU 1.
@@ -57,6 +61,8 @@ class ScoreTests(unittest.TestCase):
 
     def test_predicted_box_reads_bbox_or_boxes(self):
         class WithBoxes:
+            """Result object that has ``boxes`` instead of ``bbox``."""
+
             boxes = np.array([[1, 2, 3, 4]])
 
         self.assertEqual(abl.predicted_box(WithBoxes()), (1, 2, 3, 4))
