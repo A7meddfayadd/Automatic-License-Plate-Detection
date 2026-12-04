@@ -3,6 +3,9 @@
 The formulas follow the project specification:
 ``MSE = mean((A - B)^2)``, ``PSNR = 10 log10(255^2 / MSE)`` and
 ``IoU = |A & B| / |A | B|``.
+
+Box IoU is available for one pair (:func:`iou_box`) and for one box against
+many reference boxes (:func:`iou_boxes`, vectorised with NumPy broadcasting).
 """
 
 from __future__ import annotations
@@ -65,18 +68,48 @@ def iou_box(
     return float(intersection / union)
 
 
+def iou_boxes(
+    prediction: Sequence[float] | None,
+    ground_truth_boxes: np.ndarray,
+) -> np.ndarray:
+    """IoU of one box against every reference box at once.
+
+    Same formula as :func:`iou_box`, applied with NumPy broadcasting so a
+    multi-plate scene can be scored in one call.  A ``None`` prediction or an
+    empty reference array gives zeros.
+    """
+    boxes = np.asarray(ground_truth_boxes, dtype=np.float64).reshape(-1, 4)
+    if prediction is None or boxes.shape[0] == 0:
+        return np.zeros(boxes.shape[0], dtype=np.float64)
+
+    px1, py1, px2, py2 = (float(value) for value in prediction[:4])
+    gx1, gy1, gx2, gy2 = boxes.T
+    inter_w = np.clip(np.minimum(px2, gx2) - np.maximum(px1, gx1), 0.0, None)
+    inter_h = np.clip(np.minimum(py2, gy2) - np.maximum(py1, gy1), 0.0, None)
+    intersection = inter_w * inter_h
+    pred_area = max(0.0, px2 - px1) * max(0.0, py2 - py1)
+    truth_area = np.clip(gx2 - gx1, 0.0, None) * np.clip(gy2 - gy1, 0.0, None)
+    union = pred_area + truth_area - intersection
+    return np.divide(
+        intersection,
+        union,
+        out=np.zeros_like(intersection),
+        where=union > 0.0,
+    )
+
+
 def best_box_iou(
     prediction: Sequence[float] | None,
     ground_truth_boxes: np.ndarray,
 ) -> tuple[float, int]:
     """Return the highest IoU against the reference boxes and its index."""
-    best_iou = 0.0
-    best_index = -1
-    for index, truth in enumerate(ground_truth_boxes):
-        value = iou_box(prediction, truth)
-        if value > best_iou:
-            best_iou = value
-            best_index = index
+    values = iou_boxes(prediction, ground_truth_boxes)
+    if values.shape[0] == 0:
+        return 0.0, -1
+    best_index = int(np.argmax(values))
+    best_iou = float(values[best_index])
+    if best_iou <= 0.0:
+        return 0.0, -1
     return best_iou, best_index
 
 
