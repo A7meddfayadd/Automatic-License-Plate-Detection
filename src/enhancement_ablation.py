@@ -1,0 +1,369 @@
+"""Ablation: plate IoU with and without the enhancement stage (development split).
+
+Run with ``python -m src.enhancement_ablation``.
+
+Question: does putting an enhancement step in front of a localization pipeline
+change the plate IoU?  Every development scene is converted to grayscale,
+optionally degraded with ``src.data.degrade_image`` (seed = 42 + scene index,
+the same images as the smoothing study), passed through one enhancement variant
+and then through each pipeline.  Only the enhancement variant changes between
+runs (one factor at a time); the pipelines keep their configured settings.
+
+Pipelines: the two Week-10 baselines from ``src.pipeline`` with the settings in
+``configs/baselines.yaml``, plus ``pipeline_a`` / ``pipeline_b`` /
+``pipeline_c`` as soon as they exist in ``src.pipeline`` (re-run this command
+then; nothing else changes).  The test split is never read.
+
+Outputs (all under ``experiments/``):
+    * ``enhancement_ablation_dev.csv``      one row per pipeline x condition x variant
+    * ``enhancement_ablation_results.md``   tables and the IoU change against no enhancement
+    * ``experiment_log.csv``                one ``W11-ENH-ABL-*`` row per run (upserted)
+    * ``figures/enh_05_ablation_iou.png``   mean IoU per variant and condition
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import yaml
+
+from . import data, enhancement, metrics, pipeline
+
+SEED = 42
+HIT_IOU = 0.5
+AUTHOR = "haneen (Enhancement Engineer)"
+CONFIG_PATH = data.PROJECT_ROOT / "configs" / "baselines.yaml"
+EXPERIMENTS = data.PROJECT_ROOT / "experiments"
+SUMMARY_CSV = EXPERIMENTS / "enhancement_ablation_dev.csv"
+RESULTS_MD = EXPERIMENTS / "enhancement_ablation_results.md"
+LOG_CSV = EXPERIMENTS / "experiment_log.csv"
+FIGURE = EXPERIMENTS / "figures" / "enh_05_ablation_iou.png"
+RUN_PREFIX = "W11-ENH-ABL-"
+EXTRA_PIPELINES = ("pipeline_a", "pipeline_b", "pipeline_c")
+LOG_FIELDS = [
+    "run_id",
+    "date",
+    "author",
+    "pipeline",
+    "stage",
+    "method",
+    "parameters",
+    "seed",
+    "processing_time_s",
+    "metric_name",
+    "metric_value",
+    "notes",
+]
+
+# Enhancement variants: each takes and returns a uint8 grayscale image.
+# "none" is the reference; the others are the choices made in the
+# enhancement study (Gaussian 3x3 for Pipeline A, median 3x3 for impulse
+# noise, contrast stretching as the preferred point transformation).
+VARIANTS: dict[str, Callable[[np.ndarray], np.ndarray]] = {
+    "none": lambda gray: gray,
+    "gaussian 3x3": lambda gray: enhancement.gaussian_filter(gray, 3),
+    "median 3x3": lambda gray: enhancement.median_filter(gray, 3),
+    "contrast stretch": enhancement.contrast_stretch,
+    "stretch + gaussian 3x3": lambda gray: enhancement.gaussian_filter(
+        enhancement.contrast_stretch(gray), 3
+    ),
+    "histogram equalization": enhancement.histogram_equalization,
+}
+VARIANT_SLUGS = {
+    "none": "NONE",
+    "gaussian 3x3": "GAUSS3",
+    "median 3x3": "MEDIAN3",
+    "contrast stretch": "STRETCH",
+    "stretch + gaussian 3x3": "STRETCH-GAUSS3",
+    "histogram equalization": "HISTEQ",
+}
+# (label, noise type, level): clean images plus one middle level of each noise.
+CONDITIONS = (
+    ("clean", None, None),
+    ("gaussian sigma=20", "gaussian", 20.0),
+    ("salt-and-pepper 5%", "salt_pepper", 0.05),
+)
+CONDITION_SLUGS = {"clean": "CLEAN", "gaussian sigma=20": "G20",
+                   "salt-and-pepper 5%": "SP05"}
+
+
+def load_targets(config_path: Path = CONFIG_PATH) -> list[tuple[str, Callable, dict]]:
+    """Return ``(name, runner, settings)`` for every pipeline to evaluate."""
+    with open(config_path, encoding="utf-8") as handle:
+        config = yaml.safe_load(handle)
+    trivial = dict(config["baselines"]["trivial"])
+    simple = dict(config["baselines"]["simple"])
+    simple["kernel_size"] = simple.pop("opening_kernel", 3)
+    targets = [
+        ("trivial", pipeline.trivial_threshold, trivial),
+        ("simple", pipeline.simple_otsu_opening, simple),
+    ]
+    for name in EXTRA_PIPELINES:
+        runner = getattr(pipeline, name, None)
+        if callable(runner):
+            targets.append((name, runner, {}))
+    return targets
+
+
+def predicted_box(result) -> tuple[int, int, int, int] | None:
+    """Single predicted plate box from a pipeline result (``bbox`` or ``boxes``)."""
+    box = getattr(result, "bbox", None)
+    if box is not None:
+        return box
+    boxes = getattr(result, "boxes", None)
+    if boxes is not None and len(boxes) > 0:
+        return tuple(boxes[0][:4])
+    return None
+
+
+def score_image(
+    gray: np.ndarray,
+    boxes: np.ndarray,
+    runner: Callable,
+    settings: dict,
+) -> float:
+    """Run one pipeline on one (already enhanced) image; return the best box IoU."""
+    result = runner(gray, **settings)
+    best_iou, _ = metrics.best_box_iou(predicted_box(result), boxes)
+    return best_iou
+
+
+def run_ablation(
+    samples: list[data.Sample],
+    targets: list[tuple[str, Callable, dict]],
+) -> list[dict]:
+    """Score every pipeline x condition x variant on every scene.
+
+    The enhanced image is computed once per (scene, condition, variant) and
+    shared by all pipelines, so every pipeline sees exactly the same pixels.
+    """
+    ious: dict[tuple, list[float]] = {}
+    enhance_s: dict[tuple, list[float]] = {}
+    for index, sample in enumerate(samples):
+        clean = data.load_image(sample.image_path, color=False)
+        for label, noise, level in CONDITIONS:
+            if noise is None:
+                source = clean
+            else:
+                source = data.degrade_image(clean, noise, level, seed=SEED + index)
+            for variant, enhance in VARIANTS.items():
+                begin = time.perf_counter()
+                enhanced = enhance(source)
+                enhance_s.setdefault((label, variant), []).append(
+                    time.perf_counter() - begin
+                )
+                for name, runner, settings in targets:
+                    ious.setdefault((name, label, variant), []).append(
+                        score_image(enhanced, sample.boxes, runner, settings)
+                    )
+        if (index + 1) % 50 == 0:
+            print(f"  {index + 1}/{len(samples)} scenes done")
+
+    rows = []
+    for (name, label, variant), values in ious.items():
+        values_np = np.asarray(values, dtype=np.float64)
+        reference = np.asarray(ious[(name, label, "none")], dtype=np.float64)
+        rows.append(
+            {
+                "pipeline": name,
+                "condition": label,
+                "variant": variant,
+                "n_images": len(values_np),
+                "mean_iou": float(values_np.mean()),
+                "median_iou": float(np.median(values_np)),
+                "hit_rate": float(np.mean(values_np >= HIT_IOU)),
+                "delta_mean_iou": float(values_np.mean() - reference.mean()),
+                "improved": int(np.sum(values_np > reference + 1e-9)),
+                "worsened": int(np.sum(values_np < reference - 1e-9)),
+                "enhance_ms": float(np.mean(enhance_s[(label, variant)]) * 1000.0),
+            }
+        )
+    return rows
+
+
+def write_summary_csv(rows: list[dict]) -> None:
+    """One row per pipeline x condition x variant."""
+    with open(SUMMARY_CSV, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(
+                {key: f"{value:.4f}" if isinstance(value, float) else value
+                 for key, value in row.items()}
+            )
+
+
+def upsert_log(new_rows: list[dict]) -> None:
+    """Replace log rows that have the same run_id, keep every other row."""
+    existing: list[dict] = []
+    if LOG_CSV.is_file():
+        with open(LOG_CSV, newline="", encoding="utf-8") as handle:
+            existing = list(csv.DictReader(handle))
+    replaced = {row["run_id"] for row in new_rows}
+    kept = [row for row in existing if row["run_id"] not in replaced]
+    with open(LOG_CSV, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=LOG_FIELDS)
+        writer.writeheader()
+        writer.writerows(kept + new_rows)
+
+
+def write_experiment_log(rows: list[dict]) -> None:
+    """One log row per pipeline x condition x variant, metric = mean IoU."""
+    date = datetime.now().astimezone().isoformat(timespec="seconds")
+    new_rows = []
+    for row in rows:
+        run_id = (
+            f"{RUN_PREFIX}{row['pipeline'].upper()}-"
+            f"{CONDITION_SLUGS[row['condition']]}-{VARIANT_SLUGS[row['variant']]}"
+        )
+        new_rows.append(
+            {
+                "run_id": run_id,
+                "date": date,
+                "author": AUTHOR,
+                "pipeline": row["pipeline"],
+                "stage": "enhancement_ablation",
+                "method": row["variant"],
+                "parameters": f"input={row['condition']}; enhancement before pipeline",
+                "seed": SEED,
+                "processing_time_s": f"{row['enhance_ms'] * row['n_images'] / 1000:.3f}",
+                "metric_name": "mean_box_iou",
+                "metric_value": f"{row['mean_iou']:.4f}",
+                "notes": (
+                    f"dev split; {row['n_images']} unique scenes; "
+                    f"hit@{HIT_IOU}={row['hit_rate']:.3f}; "
+                    f"delta vs none={row['delta_mean_iou']:+.4f}; "
+                    f"improved {row['improved']}, worsened {row['worsened']}"
+                ),
+            }
+        )
+    upsert_log(new_rows)
+
+
+def plot_ablation(rows: list[dict], path: Path) -> None:
+    """Grouped bars: mean IoU per variant, one group per condition, one panel per pipeline."""
+    names = list(dict.fromkeys(row["pipeline"] for row in rows))
+    labels = [label for label, _, _ in CONDITIONS]
+    variants = list(VARIANTS)
+    width = 0.8 / len(variants)
+    fig, axes = plt.subplots(1, len(names), figsize=(6.5 * len(names), 4.2), squeeze=False)
+    for axis, name in zip(axes[0], names):
+        lookup = {(r["condition"], r["variant"]): r["mean_iou"]
+                  for r in rows if r["pipeline"] == name}
+        for offset, variant in enumerate(variants):
+            xs = np.arange(len(labels)) + (offset - (len(variants) - 1) / 2) * width
+            axis.bar(xs, [lookup[(label, variant)] for label in labels], width,
+                     label=variant)
+        axis.set_xticks(np.arange(len(labels)), labels)
+        axis.set_title(f"{name}: mean IoU after each enhancement variant")
+        axis.set_ylabel("mean box IoU (dev)")
+        axis.grid(axis="y", alpha=0.3)
+    handles, names_legend = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, names_legend, loc="lower center", ncol=len(variants), fontsize=9)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+
+
+def write_results_md(rows: list[dict], n_scenes: int) -> None:
+    """Tables per pipeline and an automatic summary of the IoU change."""
+    names = list(dict.fromkeys(row["pipeline"] for row in rows))
+    labels = [label for label, _, _ in CONDITIONS]
+    find = {(r["pipeline"], r["condition"], r["variant"]): r for r in rows}
+    lines = [
+        "# Week 11 - enhancement ablation (development split)",
+        "",
+        f"Generated: {datetime.now().astimezone().isoformat(timespec='seconds')}  ",
+        f"Development scenes: {n_scenes}; test split not read.  ",
+        f"Metric: box IoU of the predicted plate against the best reference box; "
+        f"hit rate at IoU >= {HIT_IOU}.  ",
+        "Command: `python -m src.enhancement_ablation`",
+        "",
+        "Each cell is mean IoU (hit rate); the change against no enhancement is in "
+        "brackets. Only the enhancement variant changes inside a column.",
+        "",
+    ]
+    for name in names:
+        lines += [f"## Pipeline: {name}", "",
+                  "| Variant | " + " | ".join(labels) + " |",
+                  "|---|" + "---:|" * len(labels)]
+        for variant in VARIANTS:
+            cells = []
+            for label in labels:
+                row = find[(name, label, variant)]
+                cell = f"{row['mean_iou']:.4f} ({row['hit_rate']:.3f})"
+                if variant != "none":
+                    cell += f" [{row['delta_mean_iou']:+.4f}]"
+                cells.append(cell)
+            lines.append(f"| {variant} | " + " | ".join(cells) + " |")
+        lines.append("")
+
+    lines += ["## Summary", ""]
+    for name in names:
+        for label in labels:
+            best = max((find[(name, label, v)] for v in VARIANTS if v != "none"),
+                       key=lambda r: r["mean_iou"])
+            base = find[(name, label, "none")]
+            lines.append(
+                f"- {name}, {label}: without enhancement {base['mean_iou']:.4f}; "
+                f"best variant {best['variant']} {best['mean_iou']:.4f} "
+                f"({best['delta_mean_iou']:+.4f}; {best['improved']} images better, "
+                f"{best['worsened']} worse)."
+            )
+    lines += [
+        "",
+        "## Notes",
+        "",
+        "- Mean enhancement time per image (ms): "
+        + ", ".join(
+            f"{v} {find[(names[0], labels[0], v)]['enhance_ms']:.1f}"
+            for v in VARIANTS if v != "none"
+        )
+        + ".",
+        "- The Week-10 baselines threshold raw intensity and keep the largest "
+        "component, so they mostly select road, sky or car body; their IoU stays "
+        "near 0.05 and is a weak test of enhancement. The ablation that counts is "
+        "on Pipeline A: when `src.pipeline.pipeline_a` exists, the same command adds "
+        "it here and to the log without other changes.",
+        "",
+        "![Ablation](figures/enh_05_ablation_iou.png)",
+        "",
+    ]
+    RESULTS_MD.write_text("\n".join(lines), encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.parse_args(argv)
+
+    samples = data.discover_samples()
+    split = data.ensure_split(samples, seed=SEED)
+    dev = data.get_split_samples("dev", samples=samples, split=split)
+    targets = load_targets()
+    print(f"Pipelines: {', '.join(name for name, _, _ in targets)}")
+    print(f"Running enhancement ablation on {len(dev)} development scenes ...")
+    begin = time.perf_counter()
+    rows = run_ablation(dev, targets)
+    print(f"Ablation finished in {time.perf_counter() - begin:.0f} s")
+
+    FIGURE.parent.mkdir(parents=True, exist_ok=True)
+    write_summary_csv(rows)
+    write_experiment_log(rows)
+    plot_ablation(rows, FIGURE)
+    write_results_md(rows, len(dev))
+    print(f"Wrote {SUMMARY_CSV.name}, {RESULTS_MD.name}, {FIGURE.name} and log rows")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

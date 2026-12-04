@@ -1,0 +1,71 @@
+"""Checks for src/enhancement_ablation.py (no dataset needed).
+
+Run with ``python -m unittest discover -s tests -v``.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+import numpy as np
+
+from src import enhancement_ablation as abl
+from src import pipeline
+
+
+def synthetic_plate() -> tuple[np.ndarray, np.ndarray]:
+    """Dark 100 x 200 scene with one bright 30 x 80 'plate' and its box."""
+    image = np.full((100, 200), 40, dtype=np.uint8)
+    image[35:65, 60:140] = 220
+    boxes = np.array([[60, 35, 140, 65]], dtype=np.float32)
+    return image, boxes
+
+
+class VariantTests(unittest.TestCase):
+    def test_every_variant_keeps_shape_and_dtype(self):
+        image = np.random.default_rng(42).integers(0, 256, (40, 55), dtype=np.uint8)
+        for name, enhance in abl.VARIANTS.items():
+            out = enhance(image)
+            self.assertEqual(out.shape, image.shape, name)
+            self.assertEqual(out.dtype, np.uint8, name)
+
+    def test_none_is_identity(self):
+        image, _ = synthetic_plate()
+        self.assertTrue(np.array_equal(abl.VARIANTS["none"](image), image))
+
+    def test_every_variant_has_log_slug(self):
+        self.assertEqual(set(abl.VARIANTS), set(abl.VARIANT_SLUGS))
+        self.assertEqual({c[0] for c in abl.CONDITIONS}, set(abl.CONDITION_SLUGS))
+
+
+class ScoreTests(unittest.TestCase):
+    def test_trivial_baseline_finds_synthetic_plate(self):
+        # Bright plate (220) on dark background (40): threshold 127 keeps exactly
+        # the plate, so the predicted box equals the reference box -> IoU 1.
+        image, boxes = synthetic_plate()
+        iou = abl.score_image(image, boxes, pipeline.trivial_threshold,
+                              {"threshold": 127, "min_area": 100})
+        self.assertAlmostEqual(iou, 1.0)
+
+    def test_gaussian_variant_keeps_plate(self):
+        # A 3 x 3 blur only softens the one-pixel border, so the IoU stays high.
+        image, boxes = synthetic_plate()
+        smoothed = abl.VARIANTS["gaussian 3x3"](image)
+        iou = abl.score_image(smoothed, boxes, pipeline.trivial_threshold,
+                              {"threshold": 127, "min_area": 100})
+        self.assertGreater(iou, 0.9)
+
+    def test_predicted_box_reads_bbox_or_boxes(self):
+        class WithBoxes:
+            boxes = np.array([[1, 2, 3, 4]])
+
+        self.assertEqual(abl.predicted_box(WithBoxes()), (1, 2, 3, 4))
+        self.assertIsNone(abl.predicted_box(object()))
+
+    def test_targets_include_both_baselines(self):
+        names = [name for name, _, _ in abl.load_targets()]
+        self.assertEqual(names[:2], ["trivial", "simple"])
+
+
+if __name__ == "__main__":
+    unittest.main()
