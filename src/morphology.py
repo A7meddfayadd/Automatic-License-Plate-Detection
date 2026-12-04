@@ -98,12 +98,15 @@ def candidate_boxes(
     min_area: int = 200,
     min_aspect: float = 1.5,
     max_aspect: float = 6.0,
+    max_area: int | None = None,
 ) -> list[tuple[int, int, int, int]]:
     """Bounding boxes of connected components that are shaped like a plate.
 
     Args:
         mask: binary image, any nonzero value is foreground.
         min_area: smallest box area (pixels) kept.
+        max_area: largest box area kept (``None`` = no limit); large boxes are
+            usually background texture merged by the closing.
         min_aspect, max_aspect: allowed width / height ratio.  A median plate in
             the development split is 69 x 25 px (ratio 2.8).
 
@@ -118,6 +121,8 @@ def candidate_boxes(
         x, y, width, height = (int(value) for value in stats[label][:4])
         area = width * height
         aspect = width / height
+        if max_area is not None and area > max_area:
+            continue
         if area >= min_area and min_aspect <= aspect <= max_aspect:
             boxes.append((x, y, x + width, y + height))
     return sorted(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)
