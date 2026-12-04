@@ -1,0 +1,210 @@
+image,iou,n_plates,plate_width,gray_std,n_candidates,cause
+Cars0.png,0.7174,1,193.0000,73.9137,1,
+Cars1.png,0.7055,1,128.0000,70.2947,5,
+Cars100.png,0.0767,1,39.0000,51.8398,4,merged with background
+Cars102.png,0.8660,1,256.0000,55.9729,6,
+Cars103.png,0.0000,2,18.0000,59.1924,6,merged with background
+Cars107.png,0.0000,1,170.0000,58.3326,1,rejected by filters
+Cars108.png,0.5538,1,119.0000,80.9622,3,
+Cars109.png,0.0000,1,163.0000,61.6946,6,found but not selected
+Cars110.png,0.1249,1,42.0000,44.9574,6,merged with background
+Cars114.png,0.0059,1,486.0000,78.7647,4,plate larger than max area
+Cars115.png,0.8744,1,92.0000,73.6767,6,
+Cars116.png,0.6849,1,118.0000,63.5407,5,
+Cars118.png,0.0000,1,201.0000,80.7855,5,fragmented
+Cars119.png,0.0000,1,30.0000,55.3285,3,merged with background
+Cars12.png,0.0000,1,155.0000,86.2571,6,found but not selected
+Cars123.png,0.0000,1,78.0000,56.6696,4,fragmented
+Cars124.png,0.0000,1,15.0000,68.0656,2,rejected by filters
+Cars125.png,0.0000,1,75.0000,56.6415,7,rejected by filters
+Cars127.png,0.0000,1,23.0000,59.6228,5,merged with background
+Cars129.png,0.0000,1,78.0000,68.2177,6,found but not selected
+Cars13.png,0.0000,1,51.0000,60.4063,5,found but not selected
+Cars130.png,0.0000,1,75.0000,63.7165,5,found but not selected
+Cars134.png,0.6814,1,57.0000,60.1620,3,
+Cars135.png,0.8852,1,59.0000,71.0935,3,
+Cars136.png,0.0000,1,81.0000,71.0355,5,found but not selected
+Cars137.png,0.0000,1,26.0000,69.8639,3,fragmented
+Cars138.png,0.3558,1,101.0000,67.6275,3,fragmented
+Cars139.png,0.0000,2,38.0000,69.0351,2,fragmented
+Cars140.png,0.0000,1,141.0000,65.7125,5,found but not selected
+Cars141.png,0.0000,1,41.0000,70.7955,2,merged with background
+Cars143.png,0.0000,2,37.0000,78.6695,0,merged with background
+Cars144.png,0.0000,1,114.0000,71.8089,6,rejected by filters
+Cars148.png,0.0000,1,83.0000,50.6412,1,fragmented
+Cars150.png,0.9094,1,140.0000,60.5732,6,
+Cars152.png,0.7333,1,107.0000,69.0488,3,
+Cars154.png,0.0000,1,194.0000,62.4932,8,fragmented
+Cars155.png,0.0000,1,53.0000,61.7676,2,merged with background
+Cars156.png,0.7855,1,116.0000,76.4291,2,
+Cars157.png,0.0000,1,36.0000,76.3000,8,merged with background
+Cars158.png,0.4370,1,199.0000,64.0847,1,fragmented
+Cars159.png,0.7970,1,112.0000,60.2959,5,
+Cars16.png,0.0000,1,26.0000,41.6538,1,fragmented
+Cars160.png,0.6945,1,72.0000,61.4702,2,
+Cars164.png,0.0000,1,79.0000,73.4341,10,rejected by filters
+Cars165.png,0.6030,1,84.0000,76.3421,8,
+Cars166.png,0.2092,1,53.0000,57.5538,4,merged with background
+Cars168.png,0.3520,1,55.0000,64.9770,8,merged with background
+Cars17.png,0.0000,1,45.0000,59.2285,5,found but not selected
+Cars170.png,0.0000,1,28.0000,64.5355,16,merged with background
+Cars173.png,0.0086,1,82.0000,63.0406,2,found but not selected
+Cars174.png,0.0000,2,23.0000,65.9406,4,rejected by filters
+Cars175.png,0.6273,1,161.0000,70.5211,20,
+Cars177.png,0.3306,1,123.0000,82.7377,3,fragmented
+Cars182.png,0.0000,1,79.0000,64.6089,6,merged with background
+Cars183.png,0.6624,1,137.0000,70.9272,3,
+Cars184.png,0.0000,1,49.0000,63.9753,3,rejected by filters
+Cars185.png,0.4301,1,139.0000,51.8567,10,merged with background
+Cars186.png,0.0000,1,67.0000,75.2731,4,fragmented
+Cars188.png,0.0000,1,11.0000,67.9362,5,merged with background
+Cars19.png,0.0000,1,73.0000,66.1868,5,found but not selected
+Cars191.png,0.0000,1,103.0000,57.3862,3,found but not selected
+Cars192.png,0.1918,1,103.0000,93.7752,2,merged with background
+Cars195.png,0.0000,1,76.0000,87.6696,5,merged with background
+Cars199.png,0.0000,1,251.0000,49.8930,0,rejected by filters
+Cars2.png,0.6436,1,41.0000,61.4010,7,
+Cars20.png,0.0069,1,30.0000,58.0876,4,merged with background
+Cars202.png,0.1088,1,52.0000,79.6976,6,merged with background
+Cars205.png,0.4956,1,65.0000,70.4378,1,rejected by filters
+Cars209.png,0.7241,1,28.0000,63.6618,2,
+Cars211.png,0.0775,1,359.0000,91.3678,3,plate larger than max area
+Cars212.png,0.9054,1,185.0000,71.3415,3,
+Cars213.png,0.0000,1,83.0000,49.8052,4,found but not selected
+Cars218.png,0.0000,1,27.0000,57.1326,8,fragmented
+Cars22.png,0.2552,1,53.0000,76.7899,3,merged with background
+Cars220.png,0.8385,1,46.0000,50.1447,3,
+Cars221.png,0.0000,1,23.0000,55.6552,3,merged with background
+Cars224.png,0.0000,1,62.0000,78.4709,10,found but not selected
+Cars227.png,0.0000,1,35.0000,51.4917,1,merged with background
+Cars228.png,0.0000,1,27.0000,53.1562,7,merged with background
+Cars229.png,0.0000,1,31.0000,59.3436,3,merged with background
+Cars232.png,0.0000,1,53.0000,58.0192,6,found but not selected
+Cars233.png,0.6690,1,70.0000,81.1518,2,
+Cars234.png,0.9556,1,86.0000,90.9767,2,
+Cars235.png,0.0000,1,95.0000,67.0013,9,found but not selected
+Cars236.png,0.0000,1,27.0000,64.3199,1,fragmented
+Cars238.png,0.0000,1,120.0000,91.1191,5,merged with background
+Cars241.png,0.5093,1,115.0000,100.8869,5,
+Cars243.png,0.4467,1,336.0000,67.1975,5,plate larger than max area
+Cars244.png,0.6624,1,340.0000,48.5765,1,
+Cars246.png,0.3907,1,63.0000,85.7131,7,merged with background
+Cars249.png,0.0000,4,54.0000,53.2370,12,fragmented
+Cars25.png,0.0000,1,39.0000,73.6146,3,found but not selected
+Cars252.png,0.6985,1,140.0000,79.8049,7,
+Cars253.png,0.0000,1,39.0000,56.4566,5,fragmented
+Cars254.png,0.0000,1,69.0000,78.1874,4,found but not selected
+Cars256.png,0.7866,1,113.0000,60.2186,2,
+Cars258.png,0.2654,1,72.0000,47.3955,4,merged with background
+Cars261.png,0.3080,1,463.0000,60.5314,4,plate larger than max area
+Cars263.png,0.7443,1,103.0000,79.4678,4,
+Cars264.png,0.0000,1,73.0000,80.6025,4,merged with background
+Cars265.png,0.8005,1,129.0000,62.3459,5,
+Cars268.png,0.0000,1,58.0000,50.3978,4,fragmented
+Cars27.png,0.7126,1,97.0000,62.5998,4,
+Cars270.png,0.0842,1,50.0000,61.2487,2,merged with background
+Cars271.png,0.0000,1,56.0000,72.7986,13,found but not selected
+Cars272.png,0.7170,1,146.0000,94.0354,7,
+Cars275.png,0.0000,1,63.0000,67.5180,3,found but not selected
+Cars277.png,0.0000,4,24.0000,62.8345,7,merged with background
+Cars278.png,0.0000,1,37.0000,55.3286,5,merged with background
+Cars279.png,0.0000,1,160.0000,71.7240,9,merged with background
+Cars28.png,0.0000,1,57.0000,91.5979,8,found but not selected
+Cars281.png,0.0000,1,92.0000,86.4602,0,fragmented
+Cars286.png,0.0000,1,87.0000,56.9118,8,found but not selected
+Cars289.png,0.0000,1,108.0000,61.3971,4,fragmented
+Cars291.png,0.1153,1,144.0000,68.5853,6,fragmented
+Cars292.png,0.0000,1,46.0000,67.2395,4,fragmented
+Cars296.png,0.0000,1,71.0000,74.2123,8,fragmented
+Cars298.png,0.2313,1,67.0000,92.6270,2,merged with background
+Cars299.png,0.0000,1,169.0000,72.0766,4,found but not selected
+Cars302.png,0.4191,1,203.0000,61.6768,2,rejected by filters
+Cars304.png,0.4614,1,79.0000,73.3436,2,fragmented
+Cars305.png,0.0000,1,73.0000,60.1319,4,found but not selected
+Cars306.png,0.0000,1,110.0000,66.8467,6,found but not selected
+Cars309.png,0.6302,1,100.0000,55.8965,4,
+Cars310.png,0.0000,1,107.0000,47.2296,10,found but not selected
+Cars312.png,0.1134,1,407.0000,88.6593,2,plate larger than max area
+Cars313.png,0.6487,1,76.0000,82.4050,2,
+Cars314.png,0.7235,1,79.0000,66.0625,10,
+Cars315.png,0.3948,1,373.0000,58.7370,3,plate larger than max area
+Cars316.png,0.0000,2,99.0000,85.8180,13,rejected by filters
+Cars319.png,0.3947,1,65.0000,77.3547,3,fragmented
+Cars321.png,0.0000,1,35.0000,62.6378,5,rejected by filters
+Cars322.png,0.0000,1,76.0000,77.5586,6,fragmented
+Cars323.png,0.8865,1,156.0000,59.3740,1,
+Cars325.png,0.0000,1,32.0000,37.8784,4,found but not selected
+Cars329.png,0.0000,1,58.0000,78.3433,4,fragmented
+Cars330.png,0.0000,4,30.0000,59.2688,4,found but not selected
+Cars331.png,0.0718,1,71.0000,35.2216,5,merged with background
+Cars338.png,0.0000,1,19.0000,78.5019,4,merged with background
+Cars340.png,0.0000,1,51.0000,54.9193,3,found but not selected
+Cars343.png,0.8059,1,52.0000,70.0639,1,
+Cars345.png,0.4056,1,74.0000,60.2937,5,merged with background
+Cars347.png,0.0000,1,25.0000,84.3311,1,merged with background
+Cars350.png,0.1047,1,49.0000,52.2090,7,merged with background
+Cars352.png,0.0000,2,17.0000,37.7467,4,merged with background
+Cars354.png,0.0000,1,37.0000,63.0365,0,merged with background
+Cars355.png,0.0000,1,75.0000,67.8203,7,found but not selected
+Cars358.png,0.8141,2,63.0000,58.8859,3,
+Cars360.png,0.0000,1,42.0000,65.6012,8,found but not selected
+Cars363.png,0.0000,1,101.0000,65.9916,5,found but not selected
+Cars365.png,0.0000,1,80.0000,58.6639,4,found but not selected
+Cars37.png,0.0000,1,100.0000,57.0472,1,merged with background
+Cars371.png,0.0000,1,58.0000,74.4373,2,merged with background
+Cars372.png,0.0000,1,132.0000,69.6781,5,found but not selected
+Cars374.png,0.5825,1,87.0000,91.5740,3,
+Cars378.png,0.7526,1,136.0000,48.8441,1,
+Cars379.png,0.7426,1,154.0000,91.6484,8,
+Cars38.png,0.3512,1,72.0000,70.2721,5,fragmented
+Cars380.png,0.0000,1,48.0000,71.0179,3,fragmented
+Cars381.png,0.9880,1,82.0000,66.2860,1,
+Cars382.png,0.6880,1,136.0000,73.5466,7,
+Cars383.png,0.0000,1,34.0000,61.2650,8,merged with background
+Cars384.png,0.0000,1,52.0000,57.7684,8,found but not selected
+Cars386.png,0.8005,1,138.0000,78.1537,6,
+Cars387.png,0.0000,1,93.0000,61.1512,5,fragmented
+Cars388.png,0.0000,1,106.0000,75.8679,8,found but not selected
+Cars392.png,0.5256,1,116.0000,59.3897,4,
+Cars394.png,0.0000,1,119.0000,75.6940,4,merged with background
+Cars403.png,0.0000,2,36.0000,51.9720,8,found but not selected
+Cars405.png,0.0000,1,58.0000,52.7060,2,merged with background
+Cars408.png,0.0000,1,27.0000,48.4192,3,found but not selected
+Cars409.png,0.3686,1,87.0000,50.6892,1,merged with background
+Cars41.png,0.0000,1,50.0000,52.9644,4,merged with background
+Cars410.png,0.6433,1,168.0000,61.7684,4,
+Cars411.png,0.9461,1,89.0000,64.1055,7,
+Cars413.png,0.0000,2,34.0000,65.4472,8,merged with background
+Cars414.png,0.5627,1,40.0000,74.5050,2,
+Cars415.png,0.3803,1,128.0000,66.7720,3,merged with background
+Cars416.png,0.0000,1,84.0000,61.2776,5,fragmented
+Cars421.png,0.0000,1,32.0000,69.1527,7,fragmented
+Cars422.png,0.0000,1,137.0000,57.4111,2,merged with background
+Cars423.png,0.9007,1,121.0000,48.4066,5,
+Cars427.png,0.7001,1,139.0000,42.8362,7,
+Cars429.png,0.5585,1,122.0000,78.8908,3,
+Cars431.png,0.2094,1,288.0000,49.7834,2,fragmented
+Cars45.png,0.0000,1,76.0000,70.7003,8,rejected by filters
+Cars49.png,0.0000,1,46.0000,59.8376,11,merged with background
+Cars53.png,0.9378,1,114.0000,87.6844,1,
+Cars54.png,0.8461,1,109.0000,53.9521,2,
+Cars59.png,0.0000,1,51.0000,58.8370,11,merged with background
+Cars60.png,0.5574,1,319.0000,56.7462,3,
+Cars62.png,0.6344,1,87.0000,75.4959,5,
+Cars63.png,0.0000,1,37.0000,65.2210,4,merged with background
+Cars64.png,0.0000,1,205.0000,69.4997,2,fragmented
+Cars65.png,0.7021,1,93.0000,65.4886,3,
+Cars67.png,0.0000,1,139.0000,46.6797,2,found but not selected
+Cars69.png,0.0000,1,47.0000,69.0151,7,merged with background
+Cars71.png,0.0000,2,39.0000,54.2720,0,merged with background
+Cars76.png,0.0927,1,464.0000,82.9348,2,plate larger than max area
+Cars77.png,0.0000,1,80.0000,69.7071,6,found but not selected
+Cars81.png,0.0000,1,30.0000,71.4344,8,merged with background
+Cars83.png,0.7487,1,75.0000,65.3609,23,
+Cars85.png,0.0000,2,60.0000,65.2297,6,rejected by filters
+Cars86.png,0.2825,1,115.0000,55.2198,4,merged with background
+Cars87.png,0.1731,2,42.0000,69.8229,10,merged with background
+Cars88.png,0.6392,1,74.0000,72.9130,3,
+Cars89.png,0.0361,2,38.0000,71.7866,10,fragmented
+Cars90.png,0.0000,1,24.0000,65.1072,12,merged with background
+Cars98.png,0.4127,1,162.0000,84.5596,2,fragmented
