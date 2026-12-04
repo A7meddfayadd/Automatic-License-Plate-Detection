@@ -196,15 +196,148 @@ def write_experiment_log(rows: list[dict], n_scenes: int) -> None:
                 ),
             }
         )
+    upsert_log(new_rows)
+
+
+def upsert_log(new_rows: list[dict]) -> None:
+    """Replace log rows that have the same run_id, keep every other row."""
     existing: list[dict] = []
     if LOG_CSV.is_file():
         with open(LOG_CSV, newline="", encoding="utf-8") as handle:
             existing = list(csv.DictReader(handle))
-    kept = [row for row in existing if not row["run_id"].startswith(RUN_PREFIX)]
+    replaced = {row["run_id"] for row in new_rows}
+    kept = [row for row in existing if row["run_id"] not in replaced]
     with open(LOG_CSV, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=LOG_FIELDS)
         writer.writeheader()
         writer.writerows(kept + new_rows)
+
+
+# --------------------------------------------------------------------------
+# Point transformations: histograms before and after
+# --------------------------------------------------------------------------
+
+POINT_METHODS = {
+    "original": lambda g: g,
+    "negative": enhancement.negative,
+    "log": enhancement.log_transform,
+    "gamma 0.6": lambda g: enhancement.gamma_transform(g, 0.6),
+    "gamma 1.5": lambda g: enhancement.gamma_transform(g, 1.5),
+    "contrast stretch 2-98%": enhancement.contrast_stretch,
+    "histogram equalization": enhancement.histogram_equalization,
+}
+
+
+def entropy_bits(image: np.ndarray) -> float:
+    """Shannon entropy of the gray-level histogram, in bits (max 8 for uint8)."""
+    p = enhancement.histogram(image) / image.size
+    p = p[p > 0]
+    return float(-(p * np.log2(p)).sum())
+
+
+def run_point_study(samples: list[data.Sample]) -> list[dict]:
+    """Contrast (std), brightness (mean) and entropy after each point method."""
+    values: dict[str, dict[str, list[float]]] = {
+        name: {"std": [], "mean": [], "entropy": [], "time": []} for name in POINT_METHODS
+    }
+    for sample in samples:
+        gray = data.load_image(sample.image_path, color=False)
+        for name, method in POINT_METHODS.items():
+            begin = time.perf_counter()
+            out = method(gray)
+            values[name]["time"].append(time.perf_counter() - begin)
+            values[name]["std"].append(float(out.std()))
+            values[name]["mean"].append(float(out.mean()))
+            values[name]["entropy"].append(entropy_bits(out))
+    return [
+        {
+            "method": name,
+            "mean_std": float(np.mean(v["std"])),
+            "p05_std": float(np.percentile(v["std"], 5)),
+            "mean_brightness": float(np.mean(v["mean"])),
+            "mean_entropy": float(np.mean(v["entropy"])),
+            "mean_ms": float(np.mean(v["time"]) * 1000.0),
+            "total_s": float(np.sum(v["time"])),
+        }
+        for name, v in values.items()
+    ]
+
+
+def write_point_log(point_rows: list[dict], n_scenes: int) -> None:
+    """One log row per point transformation (contrast after the method)."""
+    date = datetime.now().astimezone().isoformat(timespec="seconds")
+    new_rows = []
+    for row in point_rows:
+        if row["method"] == "original":
+            continue
+        slug = row["method"].split()[0].upper() + (
+            row["method"].split()[1] if row["method"].startswith("gamma") else ""
+        )
+        new_rows.append(
+            {
+                "run_id": f"{RUN_PREFIX}POINT-{slug}",
+                "date": date,
+                "author": AUTHOR,
+                "pipeline": "enhancement",
+                "stage": "point_transformation",
+                "method": row["method"],
+                "parameters": "lut on uint8 gray; no neighbourhood",
+                "seed": SEED,
+                "processing_time_s": f"{row['total_s']:.3f}",
+                "metric_name": "mean_gray_std_dev",
+                "metric_value": f"{row['mean_std']:.4f}",
+                "notes": (
+                    f"dev split; {n_scenes} unique scenes; p05 std={row['p05_std']:.2f}; "
+                    f"brightness={row['mean_brightness']:.1f}; "
+                    f"entropy={row['mean_entropy']:.3f} bits"
+                ),
+            }
+        )
+    upsert_log(new_rows)
+
+
+def point_examples(samples: list[data.Sample]) -> dict[str, data.Sample]:
+    """The lowest-contrast and the darkest street-photo development scenes."""
+    stats = []
+    for sample in samples:
+        gray = data.load_image(sample.image_path, color=False)
+        black = float(np.mean(gray <= 5))  # fraction of (near) black pixels
+        stats.append((float(gray.std()), float(gray.mean()), sample, black))
+    low_contrast = min(stats, key=lambda item: (item[0], item[2].name))[2]
+    # Skip studio cut-outs on a black background: their darkness is the
+    # background, not the lighting of the scene.
+    photos = [item for item in stats
+              if item[2] is not low_contrast and item[3] < 0.05]
+    darkest = min(photos, key=lambda item: (item[1], item[2].name))[2]
+    return {"lowest contrast": low_contrast, "darkest street photo": darkest}
+
+
+def plot_point_operations(examples: dict[str, data.Sample], path: Path) -> None:
+    """Image and histogram after every point method, for each example scene."""
+    n_cols = len(POINT_METHODS)
+    figure, axes = plt.subplots(2 * len(examples), n_cols, figsize=(2.6 * n_cols, 10.5))
+    for e, (label, sample) in enumerate(examples.items()):
+        gray = data.load_image(sample.image_path, color=False)
+        for c, (name, method) in enumerate(POINT_METHODS.items()):
+            out = method(gray)
+            image_axis, hist_axis = axes[2 * e, c], axes[2 * e + 1, c]
+            image_axis.imshow(out, cmap="gray", vmin=0, vmax=255)
+            image_axis.set_title(f"{name}\nstd {out.std():.1f}", fontsize=8)
+            image_axis.axis("off")
+            counts = enhancement.histogram(out)
+            hist_axis.bar(np.arange(256), counts, width=1.0, color="steelblue")
+            # Scale to the inner levels so one spike at 0 or 255 does not hide the rest.
+            hist_axis.set_ylim(0, 1.1 * max(1, counts[1:255].max()))
+            hist_axis.set_xlim(0, 255)
+            hist_axis.set_yticks([])
+            hist_axis.tick_params(labelsize=7)
+        axes[2 * e, 0].text(-0.15, 0.5, f"{label}\n{sample.name}", rotation=90,
+                            va="center", ha="right", fontsize=9,
+                            transform=axes[2 * e, 0].transAxes)
+    figure.suptitle("Point transformations on development images: image and histogram")
+    figure.tight_layout()
+    figure.savefig(path, dpi=130, bbox_inches="tight")
+    plt.close(figure)
 
 
 def plot_kernel_study(rows: list[dict], path: Path) -> None:
@@ -292,7 +425,13 @@ def plot_pipeline_a(sample: data.Sample, name: str, ksize: int, path: Path) -> N
     plt.close(figure)
 
 
-def write_results_md(rows: list[dict], n_scenes: int, chosen: dict, figures: dict) -> None:
+def write_results_md(
+    rows: list[dict],
+    point_rows: list[dict],
+    n_scenes: int,
+    chosen: dict,
+    figures: dict,
+) -> None:
     """Write tables, the chosen filter and findings to ``enhancement_results.md``."""
     best = best_rows(rows)
     date = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -309,7 +448,24 @@ def write_results_md(rows: list[dict], n_scenes: int, chosen: dict, figures: dic
         "Border handling: reflect-101 for mean and Gaussian, replicate for median "
         "(identical to the OpenCV functions they are checked against).",
         "",
-        "## 1. Kernel-size study: mean PSNR (dB)",
+        "## 1. Point transformations (no noise added)",
+        "",
+        "Mean over the development scenes of the gray-level standard deviation "
+        "(contrast), its 5th percentile (the low-contrast tail), the mean gray level "
+        "(brightness) and the histogram entropy.",
+        "",
+        "| Method | Mean std | p05 std | Brightness | Entropy (bits) | ms/image |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for row in point_rows:
+        lines.append(
+            f"| {row['method']} | {row['mean_std']:.1f} | {row['p05_std']:.1f} | "
+            f"{row['mean_brightness']:.1f} | {row['mean_entropy']:.2f} | "
+            f"{row['mean_ms']:.2f} |"
+        )
+    lines += ["", "Which defect each method corrects:", ""] + POINT_FINDINGS + [
+        "",
+        "## 2. Kernel-size study: mean PSNR (dB)",
         "",
     ]
     for noise, levels in NOISE_LEVELS.items():
@@ -339,7 +495,7 @@ def write_results_md(rows: list[dict], n_scenes: int, chosen: dict, figures: dic
     lines += [
         "Bold = best filter for that noise level.",
         "",
-        "## 2. Best filter per noise type and level",
+        "## 3. Best filter per noise type and level",
         "",
         "| Noise | Level | Best filter | Mean PSNR (dB) | Gain over noisy input (dB) |",
         "|---|---|---|---:|---:|",
@@ -352,21 +508,21 @@ def write_results_md(rows: list[dict], n_scenes: int, chosen: dict, figures: dic
         )
     lines += [
         "",
-        "## 3. Filter chosen for Pipeline A",
+        "## 4. Filter chosen for Pipeline A",
         "",
         f"Chosen: **{chosen['filter']} {chosen['ksize']}x{chosen['ksize']}**, the best "
         f"filter at the realistic noise setting {PIPELINE_NOISE[0]} "
         f"{level_label(*PIPELINE_NOISE)} (Week-10 analysis: residual noise sigma about "
         f"13.6 on the raw photos), mean PSNR {chosen['mean_psnr']:.2f} dB.",
         "",
-        "## 4. Figures",
+        "## 5. Figures",
         "",
     ]
     lines += [f"- {caption}: `{path.relative_to(data.PROJECT_ROOT).as_posix()}`"
               for caption, path in figures.items()]
-    lines += ["", "## 5. Findings", ""] + FINDINGS + [
+    lines += ["", "## 6. Smoothing findings", ""] + FINDINGS + [
         "",
-        "Per-configuration numbers: `experiments/enhancement_smoothing_dev.csv`; "
+        "Per-configuration smoothing numbers: `experiments/enhancement_smoothing_dev.csv`; "
         "log rows `W11-ENH-*` in `experiments/experiment_log.csv`.",
         "",
     ]
@@ -375,6 +531,31 @@ def write_results_md(rows: list[dict], n_scenes: int, chosen: dict, figures: dic
 
 # Written after inspecting the numbers of the run; re-check them if the study
 # settings change.
+POINT_FINDINGS: list[str] = [
+    "- **Negative** leaves contrast (66.3) and entropy (7.40) unchanged and only "
+    "inverts the gray levels; it corrects no defect here, and the Sobel magnitude "
+    "is identical, so it has no effect on a gradient-based pipeline.",
+    "- **Log** expands dark levels and compresses bright ones: brightness rises to "
+    "200.7, contrast falls to 41.6 and entropy to 6.35.  It suits very dark images "
+    "only; on this mostly mid-to-bright dataset it washes the plates out.",
+    "- **Gamma 0.6** brightens dark images (brightness 109.9 -> 144.1) but lowers "
+    "contrast; **gamma 1.5** darkens washed-out images (83.9) with slightly more "
+    "mean contrast (67.2) but a weaker low-contrast tail (p05 45.8).  Each fixes "
+    "one exposure problem and worsens the opposite one, so a global gamma is not "
+    "used.",
+    "- **Contrast stretching (2-98 %)** corrects low contrast without moving the "
+    "brightness (110.5): mean contrast 66.3 -> 74.4 and the low-contrast tail "
+    "48.5 -> 60.0, with almost no entropy loss (7.28).",
+    "- **Histogram equalization** gives the highest and most uniform contrast "
+    "(mean 74.9, p05 73.0) but pushes every image to mid-gray (127.2), merges "
+    "levels (entropy 7.16, gaps in the histogram) and amplifies texture in flat "
+    "regions such as road and foliage (Cars331 in the figure).",
+    "- **Decision:** contrast stretching is the safest point transformation for "
+    "the low-contrast tail; histogram equalization is kept as the stronger "
+    "alternative.  Whether either improves plate IoU is tested in the "
+    "with/without-enhancement ablation of Pipeline A.",
+]
+
 FINDINGS: list[str] = [
     "1. **Small kernels win.** For every noise type and level the best filter uses a "
     "3x3 kernel, and PSNR falls as k grows to 5 and 7.  A median plate is only "
@@ -456,12 +637,24 @@ def main(argv: list[str] | None = None) -> int:
         "Kernel-size study (PSNR vs k)": FIGURES / "enh_01_kernel_size_study.png",
         "Plate region after each filter": FIGURES / "enh_02_smoothing_examples.png",
         "Pipeline A before/after": FIGURES / "enh_03_pipeline_a_before_after.png",
+        "Point transformations: images and histograms": (
+            FIGURES / "enh_04_point_operations.png"
+        ),
     }
     plot_kernel_study(rows, figures["Kernel-size study (PSNR vs k)"])
     plot_examples(example, dev.index(example), figures["Plate region after each filter"])
     plot_pipeline_a(example, chosen["filter"], chosen["ksize"],
                     figures["Pipeline A before/after"])
-    write_results_md(rows, len(dev), chosen, figures)
+
+    print("Running point-transformation study ...")
+    point_rows = run_point_study(dev)
+    write_point_log(point_rows, len(dev))
+    plot_point_operations(point_examples(dev),
+                          figures["Point transformations: images and histograms"])
+    write_results_md(rows, point_rows, len(dev), chosen, figures)
+    for row in point_rows:
+        print(f"{row['method']:24s} std {row['mean_std']:5.1f}  p05 {row['p05_std']:5.1f}  "
+              f"brightness {row['mean_brightness']:5.1f}  entropy {row['mean_entropy']:.2f}")
 
     for (noise, level), row in best_rows(rows).items():
         print(f"best {noise:11s} {level_label(noise, level):9s}: {row['filter']} "

@@ -1,13 +1,36 @@
 # Week 11 - enhancement results (development split)
 
-Generated: 2026-12-03T22:50:37+02:00 by `python -m src.enhancement_study`  
+Generated: 2026-12-03T22:58:49+02:00 by `python -m src.enhancement_study`  
 Author: haneen (Enhancement Engineer)  
 Data: 209 development scenes (canonical copies); the test split is not read.  
 Noise: `src.data.degrade_image`, seed = 42 + scene index.  
 Metric: PSNR = 10 log10(255^2 / MSE) between the clean image and the filtered noisy image (`src.metrics`), mean +/- std over the scenes.  
 Border handling: reflect-101 for mean and Gaussian, replicate for median (identical to the OpenCV functions they are checked against).
 
-## 1. Kernel-size study: mean PSNR (dB)
+## 1. Point transformations (no noise added)
+
+Mean over the development scenes of the gray-level standard deviation (contrast), its 5th percentile (the low-contrast tail), the mean gray level (brightness) and the histogram entropy.
+
+| Method | Mean std | p05 std | Brightness | Entropy (bits) | ms/image |
+|---|---:|---:|---:|---:|---:|
+| original | 66.3 | 48.5 | 109.9 | 7.40 | 0.07 |
+| negative | 66.3 | 48.5 | 145.1 | 7.40 | 1.06 |
+| log | 41.6 | 22.8 | 200.7 | 6.35 | 1.06 |
+| gamma 0.6 | 59.6 | 42.9 | 144.1 | 7.12 | 1.00 |
+| gamma 1.5 | 67.2 | 45.8 | 83.9 | 7.00 | 0.97 |
+| contrast stretch 2-98% | 74.4 | 60.0 | 110.5 | 7.28 | 3.06 |
+| histogram equalization | 74.9 | 73.0 | 127.2 | 7.16 | 2.15 |
+
+Which defect each method corrects:
+
+- **Negative** leaves contrast (66.3) and entropy (7.40) unchanged and only inverts the gray levels; it corrects no defect here, and the Sobel magnitude is identical, so it has no effect on a gradient-based pipeline.
+- **Log** expands dark levels and compresses bright ones: brightness rises to 200.7, contrast falls to 41.6 and entropy to 6.35.  It suits very dark images only; on this mostly mid-to-bright dataset it washes the plates out.
+- **Gamma 0.6** brightens dark images (brightness 109.9 -> 144.1) but lowers contrast; **gamma 1.5** darkens washed-out images (83.9) with slightly more mean contrast (67.2) but a weaker low-contrast tail (p05 45.8).  Each fixes one exposure problem and worsens the opposite one, so a global gamma is not used.
+- **Contrast stretching (2-98 %)** corrects low contrast without moving the brightness (110.5): mean contrast 66.3 -> 74.4 and the low-contrast tail 48.5 -> 60.0, with almost no entropy loss (7.28).
+- **Histogram equalization** gives the highest and most uniform contrast (mean 74.9, p05 73.0) but pushes every image to mid-gray (127.2), merges levels (entropy 7.16, gaps in the histogram) and amplifies texture in flat regions such as road and foliage (Cars331 in the figure).
+- **Decision:** contrast stretching is the safest point transformation for the low-contrast tail; histogram equalization is kept as the stronger alternative.  Whether either improves plate IoU is tested in the with/without-enhancement ablation of Pipeline A.
+
+## 2. Kernel-size study: mean PSNR (dB)
 
 ### gaussian noise
 
@@ -41,7 +64,7 @@ Border handling: reflect-101 for mean and Gaussian, replicate for median (identi
 
 Bold = best filter for that noise level.
 
-## 2. Best filter per noise type and level
+## 3. Best filter per noise type and level
 
 | Noise | Level | Best filter | Mean PSNR (dB) | Gain over noisy input (dB) |
 |---|---|---|---:|---:|
@@ -52,17 +75,18 @@ Bold = best filter for that noise level.
 | salt_pepper | 5% | median 3x3 | 29.66 | +11.87 |
 | salt_pepper | 10% | median 3x3 | 28.65 | +13.88 |
 
-## 3. Filter chosen for Pipeline A
+## 4. Filter chosen for Pipeline A
 
 Chosen: **gaussian 3x3**, the best filter at the realistic noise setting gaussian sigma=10 (Week-10 analysis: residual noise sigma about 13.6 on the raw photos), mean PSNR 29.55 dB.
 
-## 4. Figures
+## 5. Figures
 
 - Kernel-size study (PSNR vs k): `experiments/figures/enh_01_kernel_size_study.png`
 - Plate region after each filter: `experiments/figures/enh_02_smoothing_examples.png`
 - Pipeline A before/after: `experiments/figures/enh_03_pipeline_a_before_after.png`
+- Point transformations: images and histograms: `experiments/figures/enh_04_point_operations.png`
 
-## 5. Findings
+## 6. Smoothing findings
 
 1. **Small kernels win.** For every noise type and level the best filter uses a 3x3 kernel, and PSNR falls as k grows to 5 and 7.  A median plate is only 69 x 25 px with character strokes a few pixels wide, so larger windows blur real detail faster than they remove noise (over-smoothing).
 2. **Gaussian noise -> Gaussian 3x3.** It is best at sigma 10, 20 and 30 (+1.2 to +6.0 dB over the noisy input).  At sigma 10 a 3x3 mean filter (27.64 dB) is *worse* than no filtering (28.36 dB): its flat weights blur edges as much as they reduce noise, while the Gaussian weights favour the centre pixel.
@@ -72,4 +96,4 @@ Chosen: **gaussian 3x3**, the best filter at the realistic noise setting gaussia
 6. **Decision for Pipeline A:** smooth with **Gaussian 3x3** before the Sobel gradient, because the noise in the raw photos is Gaussian-like (Week-10 residual sigma about 13.6).  Keep **median 3x3** for impulse noise in the robustness runs.  Do not use k >= 5 on this dataset.
 7. **Limitation.** PSNR measures how close the filtered image is to the clean one, not whether the plate is found, and the 'clean' photos already carry their own noise.  The effect on IoU is measured in the with/without enhancement ablation once Pipeline A runs end to end.
 
-Per-configuration numbers: `experiments/enhancement_smoothing_dev.csv`; log rows `W11-ENH-*` in `experiments/experiment_log.csv`.
+Per-configuration smoothing numbers: `experiments/enhancement_smoothing_dev.csv`; log rows `W11-ENH-*` in `experiments/experiment_log.csv`.
