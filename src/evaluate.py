@@ -1,7 +1,24 @@
-"""Evaluate the Week-10 baselines on the development split.
+"""Evaluate pipelines on the development split, clean and under controlled noise.
 
-Run with ``python -m src.evaluate``.  The test split is intentionally not
-evaluated here: it stays untouched until the final evaluation in Week 13.
+Run with ``python -m src.evaluate``.  The test split is intentionally not read
+here: it stays untouched until the final evaluation in Week 13.
+
+Week 11 adds the controlled-degradation study.  Every pipeline is re-run on the
+development set after Gaussian and salt-and-pepper degradation at three levels
+(``configs/baselines.yaml`` -> ``degradation``), with one fixed noise seed so
+all pipelines see exactly the same pixels.
+
+A pipeline runner is a callable ``runner(gray, **settings)`` that takes a 2-D
+grayscale ``uint8`` image and returns one of:
+
+* a ``BaselineResult``-like object with ``bbox`` (one candidate, may be None),
+* an object with a ``boxes`` attribute of shape ``(N, 4)``,
+* an ``(N, 4)`` array or list of ``x1, y1, x2, y2`` boxes,
+* one ``(x1, y1, x2, y2)`` box or ``None``.
+
+``src.pipeline.pipeline_a`` (and later ``pipeline_b``/``pipeline_c``) is picked
+up automatically as soon as the callable exists, so the robustness table fills
+its rows without changing this file.
 """
 
 from __future__ import annotations
@@ -26,6 +43,8 @@ BASELINE_RUNNERS = {
     "trivial": pipeline.trivial_threshold,
     "simple": pipeline.simple_otsu_opening,
 }
+EXTRA_PIPELINES = ("pipeline_a", "pipeline_b", "pipeline_c")
+CLEAN = "none"
 LOG_FIELDS = [
     "run_id",
     "date",
@@ -48,39 +67,145 @@ def load_config(path: str | Path) -> dict:
         return yaml.safe_load(handle)
 
 
+def baseline_parameters(name: str, settings: dict) -> dict:
+    """Translate the YAML baseline block into keyword arguments."""
+    params = dict(settings)
+    params.pop("opening_kernel", None)
+    if name == "simple":
+        params["kernel_size"] = settings.get("opening_kernel", 3)
+    return params
+
+
+def baseline_targets(config: dict) -> list[tuple[str, object, dict]]:
+    """Return ``(name, runner, settings)`` for every configured baseline."""
+    targets = []
+    for name, settings in config["baselines"].items():
+        if name not in BASELINE_RUNNERS:
+            raise KeyError(f"unknown baseline in config: {name}")
+        targets.append((name, BASELINE_RUNNERS[name], settings))
+    return targets
+
+
+def extra_targets() -> list[tuple[str, object, dict]]:
+    """Return pipelines that already exist in ``src.pipeline`` (A/B/C)."""
+    targets = []
+    for name in EXTRA_PIPELINES:
+        runner = getattr(pipeline, name, None)
+        if callable(runner):
+            targets.append((name, runner, {}))
+    return targets
+
+
+def boxes_from_result(result) -> np.ndarray:
+    """Normalise any supported runner output to an ``(N, 4)`` float array."""
+    if result is None:
+        return np.zeros((0, 4), dtype=np.float64)
+    if hasattr(result, "bbox"):
+        if result.bbox is None:
+            return np.zeros((0, 4), dtype=np.float64)
+        return np.asarray([result.bbox], dtype=np.float64).reshape(-1, 4)
+    if hasattr(result, "boxes"):
+        return np.asarray(result.boxes, dtype=np.float64).reshape(-1, 4)
+    boxes = np.asarray(result, dtype=np.float64)
+    if boxes.size == 0:
+        return np.zeros((0, 4), dtype=np.float64)
+    return boxes.reshape(-1, 4)
+
+
+def _format_level(noise_type: str, level: float) -> str:
+    if noise_type == "salt_pepper":
+        return f"{level:.0%}"
+    if noise_type == "gaussian":
+        return f"sigma={level:g}"
+    if noise_type == "speckle":
+        return f"sigma={level:g}"
+    return f"scale={level:g}"
+
+
+def _noise_label(noise_type: str) -> str:
+    return noise_type.replace("_", "-")
+
+
+def condition_grid(config: dict) -> list[dict]:
+    """Return the clean reference plus every configured noise condition.
+
+    Each condition is ``{"name", "noise", "level"}``.  The clean condition
+    comes first with ``noise="none"`` and ``level=0.0``.
+    """
+    if "degradation" not in config:
+        raise ValueError("config has no degradation block")
+    conditions = [{"name": "clean", "noise": CLEAN, "level": 0.0}]
+    for noise_type, levels in config["degradation"]["noise"].items():
+        if noise_type not in data.NOISE_TYPES:
+            raise ValueError(
+                f"unknown noise type: {noise_type}; choose from {data.NOISE_TYPES}"
+            )
+        for level in levels:
+            conditions.append(
+                {
+                    "name": f"{_noise_label(noise_type)} {_format_level(noise_type, level)}",
+                    "noise": noise_type,
+                    "level": float(level),
+                }
+            )
+    return conditions
+
+
+def selected_noise_types(conditions: list[dict]) -> list[str]:
+    """Noise types in configuration order, without the clean condition."""
+    ordered: list[str] = []
+    for condition in conditions:
+        if condition["noise"] != CLEAN and condition["noise"] not in ordered:
+            ordered.append(condition["noise"])
+    return ordered
+
+
 def run_one(
-    baseline_name: str,
+    name: str,
+    runner,
     sample: data.Sample,
     settings: dict,
     hit_iou: float,
+    noise: str = CLEAN,
+    level: float = 0.0,
+    noise_seed: int = data.SEED,
 ) -> dict:
-    """Apply one baseline to one image and score it."""
+    """Apply one pipeline to one image, optionally degraded, and score it."""
     gray = data.load_image(sample.image_path, color=False)
-    runner = BASELINE_RUNNERS[baseline_name]
-    params = dict(settings)
-    params.pop("opening_kernel", None)
-    if baseline_name == "simple":
-        params["kernel_size"] = settings.get("opening_kernel", 3)
+    if noise != CLEAN:
+        gray = data.degrade_image(gray, noise, level, seed=noise_seed)
 
     begin = time.perf_counter()
-    result = runner(gray, **params)
+    result = runner(gray, **settings)
     elapsed_ms = (time.perf_counter() - begin) * 1000.0
 
-    best_iou, best_index = metrics.best_box_iou(result.bbox, sample.boxes)
-    predicted_count = 0 if result.bbox is None else 1
+    boxes = boxes_from_result(result)
+    best_iou, best_index, best_box = 0.0, -1, None
+    for box in boxes:
+        value, index = metrics.best_box_iou(box, sample.boxes)
+        if value > best_iou:
+            best_iou, best_index, best_box = value, index, box
+    if best_box is None and boxes.shape[0] > 0:
+        best_box = boxes[0]  # keep the prediction in the row even at IoU 0
+
     record = {
         "image": sample.name,
-        "pipeline": baseline_name,
+        "pipeline": name,
+        "noise": noise,
+        "level": level,
         "n_gt": int(len(sample.boxes)),
+        "n_pred": int(boxes.shape[0]),
         "iou": best_iou,
         "hit": int(best_iou >= hit_iou),
-        "count_error": metrics.count_error(predicted_count, len(sample.boxes)),
+        "count_error": metrics.count_error(int(boxes.shape[0]), len(sample.boxes)),
         "time_ms": elapsed_ms,
-        "pred_bbox": "" if result.bbox is None else " ".join(str(v) for v in result.bbox),
+        "pred_bbox": (
+            "" if best_box is None else " ".join(f"{value:.4g}" for value in best_box)
+        ),
         "best_gt_bbox": (
             ""
             if best_index < 0
-            else " ".join(str(int(round(v))) for v in sample.boxes[best_index])
+            else " ".join(f"{value:.4g}" for value in sample.boxes[best_index])
         ),
     }
     return record
@@ -105,6 +230,47 @@ def summarize(records: list[dict], hit_iou: float) -> dict:
         "worst_image": records[worst_index]["image"],
         "worst_iou": float(ious[worst_index]),
     }
+
+
+def summarize_conditions(rows: list[dict], hit_iou: float) -> dict[tuple, dict]:
+    """Group records by ``(pipeline, noise, level)`` and summarize each group."""
+    groups: dict[tuple, list[dict]] = {}
+    for row in rows:
+        key = (row["pipeline"], row["noise"], row["level"])
+        groups.setdefault(key, []).append(row)
+    return {key: summarize(group, hit_iou) for key, group in groups.items()}
+
+
+def evaluate_conditions(
+    targets: list[tuple[str, object, dict]],
+    samples: list[data.Sample],
+    conditions: list[dict],
+    hit_iou: float,
+    noise_seed: int,
+) -> list[dict]:
+    """Run every pipeline on every scene under every condition."""
+    rows: list[dict] = []
+    for name, runner, raw_settings in targets:
+        settings = (
+            baseline_parameters(name, raw_settings)
+            if name in BASELINE_RUNNERS
+            else dict(raw_settings)
+        )
+        for condition in conditions:
+            for sample in samples:
+                rows.append(
+                    run_one(
+                        name,
+                        runner,
+                        sample,
+                        settings,
+                        hit_iou,
+                        noise=condition["noise"],
+                        level=condition["level"],
+                        noise_seed=noise_seed,
+                    )
+                )
+    return rows
 
 
 def write_per_image_csv(rows: list[dict], path: Path) -> None:
@@ -168,6 +334,21 @@ def write_summary_markdown(
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def upsert_log_rows(run_rows: list[dict], path: Path) -> None:
+    """Replace rows with the same ``run_id`` and append the new ones."""
+    existing: list[dict] = []
+    if path.is_file():
+        with open(path, newline="", encoding="utf-8") as handle:
+            existing = list(csv.DictReader(handle))
+    replaced = {row["run_id"] for row in run_rows}
+    kept = [row for row in existing if row.get("run_id") not in replaced]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=LOG_FIELDS)
+        writer.writeheader()
+        writer.writerows(kept + run_rows)
+
+
 def write_experiment_log(
     baselines: dict[str, dict],
     config: dict,
@@ -214,17 +395,144 @@ def write_experiment_log(
             ),
         },
     ]
-    existing: list[dict] = []
-    if path.is_file():
-        with open(path, newline="", encoding="utf-8") as handle:
-            existing = list(csv.DictReader(handle))
-    replaced = {row["run_id"] for row in run_rows}
-    kept = [row for row in existing if row.get("run_id") not in replaced]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=LOG_FIELDS)
-        writer.writeheader()
-        writer.writerows(kept + run_rows)
+    upsert_log_rows(run_rows, path)
+
+
+def robustness_run_id(name: str, condition: dict) -> str:
+    """Build a short, unique run id for one pipeline and noise condition."""
+    if condition["noise"] == "gaussian":
+        token = f"GAUSS{condition['level']:g}"
+    elif condition["noise"] == "salt_pepper":
+        token = f"SP{condition['level'] * 100:g}PCT"
+    else:
+        token = f"{condition['noise'].upper()}{condition['level']:g}"
+    return f"W11-ROB-{name.upper()}-{token}-DEV".replace(".", "P")
+
+
+def write_robustness_log(
+    targets: list[tuple[str, object, dict]],
+    conditions: list[dict],
+    summaries: dict[tuple, dict],
+    config: dict,
+    path: Path,
+    split: dict,
+    noise_seed: int,
+) -> None:
+    """One experiment-log row per pipeline and degraded condition."""
+    date = datetime.now().astimezone().isoformat(timespec="seconds")
+    run_rows = []
+    for name, _, _ in targets:
+        for condition in conditions:
+            if condition["noise"] == CLEAN:
+                continue
+            summary = summaries[(name, condition["noise"], condition["level"])]
+            run_rows.append(
+                {
+                    "run_id": robustness_run_id(name, condition),
+                    "date": date,
+                    "author": config["author"],
+                    "pipeline": name,
+                    "stage": "robustness",
+                    "method": f"{condition['noise']}_noise",
+                    "parameters": (
+                        f"noise={condition['noise']}; "
+                        f"level={condition['level']:g}; noise_seed={noise_seed}"
+                    ),
+                    "seed": config["seed"],
+                    "processing_time_s": f"{summary['total_s']:.3f}",
+                    "metric_name": "mean_bbox_iou_dev",
+                    "metric_value": f"{summary['mean_iou']:.4f}",
+                    "notes": (
+                        f"dev split; {summary['n']} unique scenes; "
+                        f"hit@0.5={summary['hit_rate']:.3f}; "
+                        f"noise seed {noise_seed}; test split not read"
+                    ),
+                }
+            )
+    upsert_log_rows(run_rows, path)
+
+
+def write_robustness_markdown(
+    targets: list[tuple[str, object, dict]],
+    conditions: list[dict],
+    summaries: dict[tuple, dict],
+    split: dict,
+    config: dict,
+    path: Path,
+    noise_seed: int,
+) -> None:
+    """Write the mean-IoU and hit-rate robustness tables."""
+    names = [name for name, _, _ in targets]
+    noise_conditions = [c for c in conditions if c["noise"] != CLEAN]
+    header = "| Pipeline | Clean | " + " | ".join(
+        f"{c['name']}" for c in noise_conditions
+    ) + " |"
+    divider = "|---|---:|" + "---:|" * len(noise_conditions)
+
+    lines = [
+        "# Week 11 - pipelines under controlled degradation (development split)",
+        "",
+        f"Generated: {datetime.now().astimezone().isoformat(timespec='seconds')}  ",
+        f"Split seed: {split['seed']}  ",
+        f"Development scenes: {len(split['dev'])}; test scenes: {len(split['test'])} "
+        "(not read)  ",
+        f"Noise seed: {noise_seed}; every pipeline sees the same noisy pixels  ",
+        "Metric: per-image bounding-box IoU against the best reference box.",
+        "",
+        "## Mean IoU",
+        "",
+        header,
+        divider,
+    ]
+    for name in names:
+        clean = summaries[(name, CLEAN, 0.0)]
+        cells = [
+            f"{summaries[(name, c['noise'], c['level'])]['mean_iou']:.4f}"
+            for c in noise_conditions
+        ]
+        lines.append(
+            f"| {name} | {clean['mean_iou']:.4f} | " + " | ".join(cells) + " |"
+        )
+
+    lines += [
+        "",
+        "## Hit rate at IoU >= 0.5",
+        "",
+        header,
+        divider,
+    ]
+    for name in names:
+        clean = summaries[(name, CLEAN, 0.0)]
+        cells = [
+            f"{summaries[(name, c['noise'], c['level'])]['hit_rate']:.3f}"
+            for c in noise_conditions
+        ]
+        lines.append(
+            f"| {name} | {clean['hit_rate']:.3f} | " + " | ".join(cells) + " |"
+        )
+
+    lines += [
+        "",
+        "Levels: Gaussian sigma in gray levels; salt-and-pepper as the fraction "
+        "of corrupted pixels. The three levels (5/10/20 and 1/3/5 %) sit around "
+        "the measured noise level of the dataset (residual sigma p95 = 21.4 in "
+        "the Week-10 analysis). Degradation is applied to the grayscale image "
+        "the detector sees; the reference boxes are unchanged.",
+        "",
+    ]
+    if not extra_targets():
+        lines += [
+            "`pipeline_a` is not in `src/pipeline.py` yet, so its rows are "
+            "missing. Rerun `python -m src.evaluate` after the Tech Lead merges "
+            "Pipeline A; the table picks it up automatically.",
+            "",
+        ]
+    lines += [
+        f"Configuration: `{config['_path']}`. Per-image rows: "
+        f"`{config['output']['robustness_csv']}`.",
+        "",
+    ]
+    path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def save_example_figure(
@@ -279,12 +587,59 @@ def save_example_figure(
     plt.close(figure)
 
 
+def save_robustness_figure(
+    targets: list[tuple[str, object, dict]],
+    conditions: list[dict],
+    summaries: dict[tuple, dict],
+    path: Path,
+) -> None:
+    """Mean IoU against noise level, one panel per noise type."""
+    noise_types = selected_noise_types(conditions)
+    if not noise_types:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure, axes = plt.subplots(
+        1, len(noise_types), figsize=(5.4 * len(noise_types), 4.0), squeeze=False
+    )
+    names = [name for name, _, _ in targets]
+    for axis, noise_type in zip(axes.ravel(), noise_types):
+        levels = sorted(
+            condition["level"]
+            for condition in conditions
+            if condition["noise"] == noise_type
+        )
+        for name in names:
+            clean = summaries[(name, CLEAN, 0.0)]["mean_iou"]
+            values = [
+                summaries[(name, noise_type, level)]["mean_iou"] for level in levels
+            ]
+            axis.plot([0.0] + levels, [clean] + values, marker="o", label=name)
+        axis.set_title(_noise_label(noise_type))
+        axis.set_xlabel(
+            "sigma (gray levels)" if noise_type == "gaussian" else "corrupted pixels"
+        )
+        axis.set_ylabel("mean IoU (dev)")
+        axis.grid(alpha=0.3)
+        axis.legend(fontsize=8)
+    figure.suptitle(
+        "Baselines under controlled degradation (development split)", fontsize=10
+    )
+    figure.tight_layout()
+    figure.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(figure)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--config",
         default=str(data.PROJECT_ROOT / "configs" / "baselines.yaml"),
         help="path to the baseline YAML configuration",
+    )
+    parser.add_argument(
+        "--skip-noise",
+        action="store_true",
+        help="run only the clean Week-10 baselines",
     )
     args = parser.parse_args(argv)
     config_path = Path(args.config)
@@ -294,21 +649,29 @@ def main(argv: list[str] | None = None) -> int:
     samples = data.discover_samples()
     split = data.ensure_split(samples, seed=config["seed"])
     dev_samples = data.get_split_samples("dev", samples=samples, split=split)
+    dev_names = set(split["dev"])
+    if any(sample.name not in dev_names for sample in dev_samples):
+        raise AssertionError("non-development scene leaked into the evaluation")
     samples_by_name = {sample.name: sample for sample in samples}
     hit_iou = float(config["evaluation"]["hit_iou"])
+    noise_seed = int(config.get("degradation", {}).get("seed", config["seed"]))
     print(
         f"Loaded {len(samples)} files -> {split['n_unique_scenes']} unique scenes; "
-        f"dev={len(dev_samples)} test={len(split['test'])}"
+        f"dev={len(dev_samples)} test={len(split['test'])} (test not read)"
     )
 
-    all_rows: list[dict] = []
+    clean_rows: list[dict] = []
     by_baseline: dict[str, list[dict]] = {}
     summaries: dict[str, dict] = {}
-    for name, settings in config["baselines"].items():
-        rows = [run_one(name, sample, settings, hit_iou) for sample in dev_samples]
+    for name, runner, settings in baseline_targets(config):
+        params = baseline_parameters(name, settings)
+        rows = [
+            run_one(name, runner, sample, params, hit_iou, noise_seed=noise_seed)
+            for sample in dev_samples
+        ]
         by_baseline[name] = rows
         summaries[name] = summarize(rows, hit_iou)
-        all_rows.extend(rows)
+        clean_rows.extend(rows)
         summary = summaries[name]
         print(
             f"{name:7s} mean IoU={summary['mean_iou']:.4f} "
@@ -317,7 +680,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     output = config["output"]
-    write_per_image_csv(all_rows, data.PROJECT_ROOT / output["results_csv"])
+    write_per_image_csv(clean_rows, data.PROJECT_ROOT / output["results_csv"])
     write_summary_markdown(
         summaries,
         data.PROJECT_ROOT / output["summary_md"],
@@ -337,6 +700,54 @@ def main(argv: list[str] | None = None) -> int:
         data.PROJECT_ROOT / output["figure"],
     )
     print("Wrote results CSV, summary, experiment log and example figure.")
+
+    if args.skip_noise:
+        return 0
+
+    conditions = condition_grid(config)
+    targets = baseline_targets(config) + extra_targets()
+    run_rows = evaluate_conditions(
+        targets, dev_samples, conditions, hit_iou, noise_seed
+    )
+    condition_summaries = summarize_conditions(run_rows, hit_iou)
+
+    write_per_image_csv(run_rows, data.PROJECT_ROOT / output["robustness_csv"])
+    write_robustness_markdown(
+        targets,
+        conditions,
+        condition_summaries,
+        split,
+        config,
+        data.PROJECT_ROOT / output["robustness_md"],
+        noise_seed,
+    )
+    write_robustness_log(
+        targets,
+        conditions,
+        condition_summaries,
+        config,
+        data.PROJECT_ROOT / output["log_csv"],
+        split,
+        noise_seed,
+    )
+    save_robustness_figure(
+        targets,
+        conditions,
+        condition_summaries,
+        data.PROJECT_ROOT / output["robustness_figure"],
+    )
+    for name in [target[0] for target in targets]:
+        line = [f"{name:10s}"]
+        for condition in conditions:
+            summary = condition_summaries[
+                (name, condition["noise"], condition["level"])
+            ]
+            line.append(f"{condition['name']}: {summary['mean_iou']:.4f}")
+        print(" | ".join(line))
+    print(
+        f"Wrote robustness CSV ({len(run_rows)} rows), table, "
+        f"{len(targets) * (len(conditions) - 1)} log rows and figure."
+    )
     return 0
 
 

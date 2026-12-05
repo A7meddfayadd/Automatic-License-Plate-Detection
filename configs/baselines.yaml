@@ -12,8 +12,20 @@ baselines:
     opening_kernel: 3
     min_area: 100
 
+degradation:
+  seed: 42
+  # Three levels per noise type for the Week-11 robustness study.
+  # Gaussian: standard deviation in gray levels (dataset residual sigma p95 = 21.4).
+  # Salt-pepper: fraction of corrupted pixels.
+  noise:
+    gaussian: [5.0, 10.0, 20.0]
+    salt_pepper: [0.01, 0.03, 0.05]
+
 output:
   results_csv: experiments/baselines_dev.csv
   summary_md: experiments/baselines_dev_results.md
   log_csv: experiments/experiment_log.csv
   figure: experiments/figures/week10_baselines.png
+  robustness_csv: experiments/robustness_dev.csv
+  robustness_md: experiments/robustness_dev_results.md
+  robustness_figure: experiments/figures/week11_robustness.png

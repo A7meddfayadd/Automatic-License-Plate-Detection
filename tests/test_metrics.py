@@ -13,6 +13,9 @@ Hand calculations used below:
   intersection 2, union 4, IoU = 0.5.
 * Box IoU: (0, 0, 10, 10) and (5, 0, 15, 10) overlap 5 x 10 = 50 px;
   union = 100 + 100 - 50 = 150 px; IoU = 1/3.
+* Vectorised box IoU: the same box (0, 0, 10, 10) against
+  (0, 0, 10, 10), (5, 0, 15, 10) and (100, 100, 110, 110) gives
+  1.0, 1/3 and 0.0.
 """
 
 import math
@@ -73,6 +76,31 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(index, 1)
         # 16 x 16 prediction inside a 20 x 20 box: 256 / 400 = 0.64.
         self.assertAlmostEqual(value, 0.64)
+
+    def test_iou_boxes_vectorised_hand_example(self):
+        boxes = np.array(
+            [[0, 0, 10, 10], [5, 0, 15, 10], [100, 100, 110, 110]],
+            dtype=np.float32,
+        )
+        values = metrics.iou_boxes((0, 0, 10, 10), boxes)
+        self.assertEqual(values.shape, (3,))
+        np.testing.assert_allclose(values, [1.0, 1.0 / 3.0, 0.0])
+
+    def test_iou_boxes_matches_scalar_function(self):
+        rng = np.random.default_rng(0)
+        boxes = rng.uniform(0.0, 50.0, size=(20, 4))
+        boxes[:, 2:] = boxes[:, :2] + rng.uniform(5.0, 30.0, size=(20, 2))
+        prediction = (5.0, 6.0, 30.0, 25.0)
+        vectorised = metrics.iou_boxes(prediction, boxes)
+        scalar = np.array([metrics.iou_box(prediction, box) for box in boxes])
+        np.testing.assert_allclose(vectorised, scalar)
+
+    def test_iou_boxes_handles_none_and_empty(self):
+        empty = np.zeros((0, 4), dtype=np.float32)
+        self.assertEqual(metrics.iou_boxes((0, 0, 1, 1), empty).shape, (0,))
+        values = metrics.iou_boxes(None, np.array([[0, 0, 5, 5]], dtype=np.float32))
+        np.testing.assert_allclose(values, [0.0])
+        self.assertEqual(metrics.best_box_iou(None, empty), (0.0, -1))
 
     def test_count_error(self):
         self.assertEqual(metrics.count_error(3, 2), 1)
