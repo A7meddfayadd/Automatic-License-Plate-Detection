@@ -1,4 +1,5 @@
-"""Spatial enhancement: histograms and point transformations.
+"""Spatial enhancement: grayscale conversion, histograms, point transformations,
+smoothing and sharpening.
 
 Owner: Enhancement Engineer (work package 3).
 
@@ -17,6 +18,7 @@ Pixels outside the border are filled by reflection without repeating the edge
 replication (``aaa|abcd|ddd``) because that is what ``cv2.medianBlur`` does.
 
 NumPy implementations checked against a library (see tests/test_enhancement.py):
+    * :func:`to_grayscale`          vs ``cv2.cvtColor(..., COLOR_RGB2GRAY)``
     * :func:`histogram`             vs ``cv2.calcHist``
     * :func:`histogram_equalization` vs ``cv2.equalizeHist``
     * :func:`filter2d`              vs ``cv2.filter2D``
@@ -45,6 +47,38 @@ def _apply_lut(image: np.ndarray, values: np.ndarray) -> np.ndarray:
     """Round, clip to 0-255 and apply a 256-entry LUT to ``image``."""
     lut = np.clip(np.rint(values), 0, MAX_LEVEL).astype(np.uint8)
     return lut[image]
+
+
+# --------------------------------------------------------------------------
+# Colour to grayscale
+# --------------------------------------------------------------------------
+
+# ITU-R BT.601 luma weights, the ones OpenCV uses for RGB -> GRAY.  Green gets
+# the largest weight because the eye is most sensitive to it.
+GRAY_WEIGHTS = (0.299, 0.587, 0.114)
+
+
+def to_grayscale(rgb: np.ndarray) -> np.ndarray:
+    """Convert an RGB ``uint8`` image to grayscale: ``Y = 0.299 R + 0.587 G + 0.114 B``.
+
+    The weighted sum is rounded to the nearest integer.  OpenCV computes the
+    same formula in 14-bit fixed point, so the two can differ by at most one
+    gray level when the exact value lies very close to ``x.5``.
+
+    Args:
+        rgb: ``(H, W, 3)`` ``uint8`` image in R, G, B channel order (as returned
+            by ``src.data.load_image(path, color=True)``).
+
+    Returns:
+        ``(H, W)`` ``uint8`` grayscale image.
+    """
+    rgb = np.asarray(rgb)
+    if rgb.ndim != 3 or rgb.shape[2] != 3:
+        raise ValueError(f"expected an (H, W, 3) RGB image, got shape {rgb.shape}")
+    if rgb.dtype != np.uint8:
+        raise ValueError(f"expected dtype uint8, got {rgb.dtype}")
+    weights = np.asarray(GRAY_WEIGHTS, dtype=np.float64)
+    return _to_uint8(rgb.astype(np.float64) @ weights)
 
 
 # --------------------------------------------------------------------------

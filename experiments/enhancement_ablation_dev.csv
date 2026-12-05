@@ -1,0 +1,37 @@
+pipeline,condition,variant,n_images,mean_iou,median_iou,hit_rate,delta_mean_iou,improved,worsened,enhance_ms
+trivial,clean,none,209,0.0579,0.0115,0.0335,0.0000,0,0,0.0375
+simple,clean,none,209,0.0523,0.0100,0.0287,0.0000,0,0,0.0375
+trivial,clean,gaussian 3x3,209,0.0542,0.0115,0.0287,-0.0037,53,39,4.5059
+simple,clean,gaussian 3x3,209,0.0539,0.0123,0.0287,0.0016,40,46,4.5059
+trivial,clean,median 3x3,209,0.0556,0.0102,0.0287,-0.0023,55,37,10.8696
+simple,clean,median 3x3,209,0.0533,0.0115,0.0287,0.0010,28,49,10.8696
+trivial,clean,contrast stretch,209,0.0500,0.0115,0.0239,-0.0079,42,47,1.3030
+simple,clean,contrast stretch,209,0.0523,0.0098,0.0287,-0.0001,9,12,1.3030
+trivial,clean,stretch + gaussian 3x3,209,0.0496,0.0112,0.0239,-0.0083,61,58,5.5208
+simple,clean,stretch + gaussian 3x3,209,0.0539,0.0123,0.0287,0.0016,39,47,5.5208
+trivial,clean,histogram equalization,209,0.0458,0.0154,0.0144,-0.0121,70,85,0.9559
+simple,clean,histogram equalization,209,0.0430,0.0134,0.0144,-0.0093,78,71,0.9559
+trivial,gaussian sigma=20,none,209,0.0553,0.0123,0.0335,0.0000,0,0,0.0079
+simple,gaussian sigma=20,none,209,0.0532,0.0077,0.0287,0.0000,0,0,0.0079
+trivial,gaussian sigma=20,gaussian 3x3,209,0.0567,0.0115,0.0383,0.0014,78,32,4.3909
+simple,gaussian sigma=20,gaussian 3x3,209,0.0474,0.0114,0.0239,-0.0058,51,78,4.3909
+trivial,gaussian sigma=20,median 3x3,209,0.0562,0.0096,0.0335,0.0008,74,39,15.3919
+simple,gaussian sigma=20,median 3x3,209,0.0480,0.0112,0.0239,-0.0051,49,80,15.3919
+trivial,gaussian sigma=20,contrast stretch,209,0.0535,0.0125,0.0287,-0.0018,27,44,1.6394
+simple,gaussian sigma=20,contrast stretch,209,0.0483,0.0075,0.0239,-0.0049,5,13,1.6394
+trivial,gaussian sigma=20,stretch + gaussian 3x3,209,0.0517,0.0116,0.0287,-0.0037,66,48,5.8598
+simple,gaussian sigma=20,stretch + gaussian 3x3,209,0.0481,0.0114,0.0239,-0.0051,51,79,5.8598
+trivial,gaussian sigma=20,histogram equalization,209,0.0427,0.0158,0.0096,-0.0126,67,87,0.9391
+simple,gaussian sigma=20,histogram equalization,209,0.0470,0.0115,0.0287,-0.0061,72,69,0.9391
+trivial,salt-and-pepper 5%,none,209,0.0543,0.0112,0.0287,0.0000,0,0,0.0302
+simple,salt-and-pepper 5%,none,209,0.0524,0.0082,0.0335,0.0000,0,0,0.0302
+trivial,salt-and-pepper 5%,gaussian 3x3,209,0.0548,0.0123,0.0335,0.0006,55,55,4.3902
+simple,salt-and-pepper 5%,gaussian 3x3,209,0.0463,0.0113,0.0239,-0.0061,44,68,4.3902
+trivial,salt-and-pepper 5%,median 3x3,209,0.0551,0.0106,0.0287,0.0008,73,31,11.6921
+simple,salt-and-pepper 5%,median 3x3,209,0.0533,0.0113,0.0287,0.0009,49,63,11.6921
+trivial,salt-and-pepper 5%,contrast stretch,209,0.0543,0.0112,0.0287,0.0000,0,0,1.2954
+simple,salt-and-pepper 5%,contrast stretch,209,0.0524,0.0082,0.0335,0.0000,0,0,1.2954
+trivial,salt-and-pepper 5%,stretch + gaussian 3x3,209,0.0548,0.0123,0.0335,0.0006,55,55,5.6045
+simple,salt-and-pepper 5%,stretch + gaussian 3x3,209,0.0463,0.0113,0.0239,-0.0061,44,68,5.6045
+trivial,salt-and-pepper 5%,histogram equalization,209,0.0393,0.0147,0.0096,-0.0150,68,81,0.9717
+simple,salt-and-pepper 5%,histogram equalization,209,0.0434,0.0135,0.0144,-0.0089,85,62,0.9717
