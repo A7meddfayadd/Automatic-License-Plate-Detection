@@ -188,7 +188,7 @@ as required by the specification.
 |---|---|---|---|
 | ahmed | Tech Lead | README, configs, review | split/baseline reproduction |
 | jooks | Data & Baseline | data.py, metrics.py, evaluate.py, tests | baseline dev run |
-| haneen | Enhancement | notebook sections 3, 6, 7 | resolution/gray-level study |
+| haneen | Enhancement | enhancement.py, enhancement_study.py, enhancement_ablation.py, tests | smoothing kernel-size study, point transformations, enhancement ablation |
 | judy | Restoration & Frequency | notebook sections 4-6 | noise/spectrum study |
 | malak | Segmentation | analysis review | criteria audit |
 | habiba | Morphology & Evaluation | evaluation review | baseline failure review |
