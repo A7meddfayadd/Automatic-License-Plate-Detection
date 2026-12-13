@@ -37,7 +37,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import yaml
 
-from . import data, enhancement, metrics, pipeline
+import cv2
+
+from . import data, enhancement, metrics, morphology_study, pipeline
 
 SEED = 42
 HIT_IOU = 0.5
@@ -97,6 +99,25 @@ CONDITION_SLUGS = {"clean": "CLEAN", "gaussian sigma=20": "G20",
                    "salt-and-pepper 5%": "SP05"}
 
 
+def proxy_pipeline_a(gray: np.ndarray, **config) -> tuple[int, int, int, int] | None:
+    """Proxy Pipeline A until the real one is merged: edges -> morphology -> box.
+
+    |Sobel gx| scaled to 0-255 and Otsu-thresholded (the stand-in edge mask of
+    ``src.morphology_study`` **without** its own Gaussian smoothing, so that the
+    enhancement variant under test is the only smoothing), then the morphology
+    stage with the configuration chosen in the morphology study.  Returns the
+    selected box itself, like ``morphology.select_plate``.
+    """
+    gx, _ = enhancement.sobel_gradients(gray)
+    magnitude = np.abs(gx)
+    peak = magnitude.max()
+    if peak <= 0:
+        return None
+    scaled = (magnitude / peak * 255.0).astype(np.uint8)
+    _, mask = cv2.threshold(scaled, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    return morphology_study.localize_mask(mask, config)["box"]
+
+
 def load_targets(config_path: Path = CONFIG_PATH) -> list[tuple[str, Callable, dict]]:
     """Return ``(name, runner, settings)`` for every pipeline to evaluate."""
     with open(config_path, encoding="utf-8") as handle:
@@ -107,6 +128,7 @@ def load_targets(config_path: Path = CONFIG_PATH) -> list[tuple[str, Callable, d
     targets = [
         ("trivial", pipeline.trivial_threshold, trivial),
         ("simple", pipeline.simple_otsu_opening, simple),
+        ("proxy_a", proxy_pipeline_a, morphology_study.load_chosen_config()),
     ]
     for name in EXTRA_PIPELINES:
         runner = getattr(pipeline, name, None)
@@ -115,15 +137,25 @@ def load_targets(config_path: Path = CONFIG_PATH) -> list[tuple[str, Callable, d
     return targets
 
 
-def predicted_box(result) -> tuple[int, int, int, int] | None:
-    """Single predicted plate box from a pipeline result (``bbox`` or ``boxes``)."""
-    box = getattr(result, "bbox", None)
-    if box is not None:
-        return box
-    boxes = getattr(result, "boxes", None)
-    if boxes is not None and len(boxes) > 0:
-        return tuple(boxes[0][:4])
-    return None
+def predicted_box(result) -> tuple[float, float, float, float] | None:
+    """Single predicted plate box from any pipeline output.
+
+    Accepts the same shapes as ``src.evaluate.boxes_from_result``: an object with
+    ``bbox`` (the baselines), an object with ``boxes`` (first box is used), or the
+    box itself as a 4-tuple / ``(N, 4)`` array (e.g. ``morphology.select_plate``).
+    ``None`` or an empty result means no prediction.
+    """
+    if result is None:
+        return None
+    if hasattr(result, "bbox"):
+        return None if result.bbox is None else tuple(result.bbox[:4])
+    if hasattr(result, "boxes"):
+        result = result.boxes
+    try:
+        boxes = np.asarray(result, dtype=np.float64).reshape(-1, 4)
+    except (TypeError, ValueError):
+        return None
+    return tuple(boxes[0]) if len(boxes) else None
 
 
 def score_image(
@@ -332,9 +364,13 @@ def write_results_md(rows: list[dict], n_scenes: int) -> None:
         + ".",
         "- The Week-10 baselines threshold raw intensity and keep the largest "
         "component, so they mostly select road, sky or car body; their IoU stays "
-        "near 0.05 and is a weak test of enhancement. The ablation that counts is "
-        "on Pipeline A: when `src.pipeline.pipeline_a` exists, the same command adds "
-        "it here and to the log without other changes.",
+        "near 0.05 and is a weak test of enhancement.",
+        "- `proxy_a` is a gradient pipeline built from merged modules only: "
+        "|Sobel gx| -> Otsu -> morphology (`src.morphology`, configuration from "
+        "`src.morphology_study`). It has no smoothing of its own, so the variant "
+        "'none' is Pipeline A without enhancement. It stands in for Pipeline A "
+        "until `src.pipeline.pipeline_a` exists; the same command then adds the "
+        "real pipeline here and to the log without other changes.",
         "",
         "![Ablation](figures/enh_05_ablation_iou.png)",
         "",

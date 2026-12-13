@@ -68,6 +68,26 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(abl.predicted_box(WithBoxes()), (1, 2, 3, 4))
         self.assertIsNone(abl.predicted_box(object()))
 
+    def test_predicted_box_reads_plain_box_like_evaluate(self):
+        # A pipeline may return the box itself (as morphology.select_plate does);
+        # it must be scored, not silently counted as "no prediction".
+        self.assertEqual(abl.predicted_box((5, 6, 25, 16)), (5, 6, 25, 16))
+        self.assertEqual(abl.predicted_box(np.array([[5, 6, 25, 16]])), (5, 6, 25, 16))
+        self.assertIsNone(abl.predicted_box(None))
+        self.assertIsNone(abl.predicted_box(np.zeros((0, 4))))
+
+    def test_predicted_box_agrees_with_evaluate(self):
+        from src import evaluate
+
+        class WithBbox:
+            """Baseline-style result."""
+
+            bbox = (1, 2, 3, 4)
+
+        for result in (WithBbox(), (7, 8, 9, 10), np.array([[1, 1, 4, 4], [0, 0, 2, 2]])):
+            first = tuple(evaluate.boxes_from_result(result)[0])
+            self.assertEqual(abl.predicted_box(result), first)
+
     def test_targets_include_both_baselines(self):
         names = [name for name, _, _ in abl.load_targets()]
         self.assertEqual(names[:2], ["trivial", "simple"])

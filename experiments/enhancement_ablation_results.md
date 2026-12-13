@@ -1,6 +1,6 @@
 # Week 11 - enhancement ablation (development split)
 
-Generated: 2026-12-04T17:32:02+02:00  
+Generated: 2026-12-10T23:15:56+02:00  
 Development scenes: 209; test split not read.  
 Metric: box IoU of the predicted plate against the best reference box; hit rate at IoU >= 0.5.  
 Command: `python -m src.enhancement_ablation`
@@ -29,6 +29,17 @@ Each cell is mean IoU (hit rate); the change against no enhancement is in bracke
 | stretch + gaussian 3x3 | 0.0539 (0.029) [+0.0016] | 0.0481 (0.024) [-0.0051] | 0.0463 (0.024) [-0.0061] |
 | histogram equalization | 0.0430 (0.014) [-0.0093] | 0.0470 (0.029) [-0.0061] | 0.0434 (0.014) [-0.0089] |
 
+## Pipeline: proxy_a
+
+| Variant | clean | gaussian sigma=20 | salt-and-pepper 5% |
+|---|---:|---:|---:|
+| none | 0.2010 (0.230) | 0.1131 (0.129) | 0.0002 (0.000) |
+| gaussian 3x3 | 0.2445 (0.268) [+0.0435] | 0.2132 (0.239) [+0.1000] | 0.0041 (0.000) [+0.0039] |
+| median 3x3 | 0.1970 (0.225) [-0.0040] | 0.1971 (0.230) [+0.0840] | 0.2060 (0.239) [+0.2058] |
+| contrast stretch | 0.1907 (0.220) [-0.0103] | 0.1111 (0.124) [-0.0021] | 0.0002 (0.000) [+0.0000] |
+| stretch + gaussian 3x3 | 0.2394 (0.263) [+0.0384] | 0.2122 (0.234) [+0.0990] | 0.0041 (0.000) [+0.0039] |
+| histogram equalization | 0.1606 (0.172) [-0.0404] | 0.0483 (0.053) [-0.0649] | 0.0005 (0.000) [+0.0004] |
+
 ## Summary
 
 - trivial, clean: without enhancement 0.0579; best variant median 3x3 0.0556 (-0.0023; 55 images better, 37 worse).
@@ -37,10 +48,14 @@ Each cell is mean IoU (hit rate); the change against no enhancement is in bracke
 - simple, clean: without enhancement 0.0523; best variant stretch + gaussian 3x3 0.0539 (+0.0016; 39 images better, 47 worse).
 - simple, gaussian sigma=20: without enhancement 0.0532; best variant contrast stretch 0.0483 (-0.0049; 5 images better, 13 worse).
 - simple, salt-and-pepper 5%: without enhancement 0.0524; best variant median 3x3 0.0533 (+0.0009; 49 images better, 63 worse).
+- proxy_a, clean: without enhancement 0.2010; best variant gaussian 3x3 0.2445 (+0.0435; 58 images better, 47 worse).
+- proxy_a, gaussian sigma=20: without enhancement 0.1131; best variant gaussian 3x3 0.2132 (+0.1000; 71 images better, 30 worse).
+- proxy_a, salt-and-pepper 5%: without enhancement 0.0002; best variant median 3x3 0.2060 (+0.2058; 85 images better, 3 worse).
 
 ## Notes
 
-- Mean enhancement time per image (ms): gaussian 3x3 4.5, median 3x3 10.9, contrast stretch 1.3, stretch + gaussian 3x3 5.5, histogram equalization 1.0.
-- The Week-10 baselines threshold raw intensity and keep the largest component, so they mostly select road, sky or car body; their IoU stays near 0.05 and is a weak test of enhancement. The ablation that counts is on Pipeline A: when `src.pipeline.pipeline_a` exists, the same command adds it here and to the log without other changes.
+- Mean enhancement time per image (ms): gaussian 3x3 13.2, median 3x3 31.2, contrast stretch 3.6, stretch + gaussian 3x3 16.6, histogram equalization 2.5.
+- The Week-10 baselines threshold raw intensity and keep the largest component, so they mostly select road, sky or car body; their IoU stays near 0.05 and is a weak test of enhancement.
+- `proxy_a` is a gradient pipeline built from merged modules only: |Sobel gx| -> Otsu -> morphology (`src.morphology`, configuration from `src.morphology_study`). It has no smoothing of its own, so the variant 'none' is Pipeline A without enhancement. It stands in for Pipeline A until `src.pipeline.pipeline_a` exists; the same command then adds the real pipeline here and to the log without other changes.
 
 ![Ablation](figures/enh_05_ablation_iou.png)
