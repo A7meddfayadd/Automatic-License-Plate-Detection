@@ -144,6 +144,7 @@ def simple_otsu_opening(
 
 
 def _validate_gray(gray: np.ndarray) -> np.ndarray:
+    """Return the image as an array or raise if it is not 2-D uint8."""
     gray = np.asarray(gray)
     if gray.ndim != 2 or gray.dtype != np.uint8 or gray.size == 0:
         raise ValueError("expected a non-empty 2-D uint8 grayscale image")
@@ -151,6 +152,7 @@ def _validate_gray(gray: np.ndarray) -> np.ndarray:
 
 
 def _threshold(edge_image: np.ndarray, method: str) -> np.ndarray:
+    """Binary 0/255 mask of an edge image with the named threshold."""
     if method == "otsu":
         return segmentation.otsu_threshold(edge_image)[1]
     if method == "global":
@@ -163,6 +165,7 @@ def _threshold(edge_image: np.ndarray, method: str) -> np.ndarray:
 
 
 def _box_iou(first: tuple[int, ...], second: tuple[int, ...]) -> float:
+    """IoU of two x1, y1, x2, y2 boxes."""
     x1, y1 = max(first[0], second[0]), max(first[1], second[1])
     x2, y2 = min(first[2], second[2]), min(first[3], second[3])
     intersection = max(0, x2 - x1) * max(0, y2 - y1)
@@ -225,6 +228,7 @@ def _finish_pipeline(
     max_candidates: int,
     stages: dict[str, np.ndarray],
 ) -> PipelineResult:
+    """Threshold, close, open and filter: the stages Pipelines A, B and C share."""
     threshold_mask = _threshold(edge_image, threshold_method)
     closed = morphology.closing(threshold_mask, morphology.rect_kernel(*close_size))
     cleaned = morphology.opening(closed, morphology.rect_kernel(*open_size))

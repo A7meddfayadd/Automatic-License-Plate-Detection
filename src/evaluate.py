@@ -128,6 +128,7 @@ def boxes_from_result(result) -> np.ndarray:
 
 
 def _format_level(noise_type: str, level: float) -> str:
+    """Noise level as text for the tables."""
     if noise_type == "salt_pepper":
         return f"{level:.0%}"
     if noise_type == "gaussian":
@@ -138,6 +139,7 @@ def _format_level(noise_type: str, level: float) -> str:
 
 
 def _noise_label(noise_type: str) -> str:
+    """Noise name as text for the tables."""
     return noise_type.replace("_", "-")
 
 

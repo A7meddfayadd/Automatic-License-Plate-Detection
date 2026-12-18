@@ -105,6 +105,7 @@ def score_scene(task: tuple[int, data.Sample], configs: list[dict],
     noise = data.degrade_image(gray, "gaussian", NOISE_SIGMA, seed=SEED + index)
 
     def iou(image: np.ndarray, config: dict) -> float:
+        """IoU of the box returned for one image."""
         boxes = pipeline.pipeline_final(image, **config).boxes
         return metrics.best_box_iou(boxes[0] if len(boxes) else None, sample.boxes)[0]
 
