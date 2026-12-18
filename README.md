@@ -1,10 +1,25 @@
 # PlateFinder - Car License Plate Localization (CSE281)
 
+[![tests](https://github.com/A7meddfayadd/Automatic-License-Plate-Detection/actions/workflows/tests.yml/badge.svg)](https://github.com/A7meddfayadd/Automatic-License-Plate-Detection/actions/workflows/tests.yml)
+
 Classical image-processing pipeline that locates the license plate in a photo
 of a car. Course project for **CSE281 Digital Image Processing**, Weeks 9-14.
 
-**Status:** Week 9 and Week 10 checkpoints complete. Pipeline A/B/C,
-experiments, test-set evaluation and demo follow in Weeks 11-14.
+**Status:** final pipeline frozen in `configs/final.yaml` and scored once the tuning was
+over. Report: [`report/report.pdf`](report/report.pdf). Slides:
+[`report/slides/final_slides.pptx`](report/slides/final_slides.pptx).
+
+| Pipeline | Test IoU (90 scenes) | Test hit@0.5 | Dev IoU (209 scenes) |
+|---|---:|---:|---:|
+| Trivial baseline (T = 127) | 0.048 +/- 0.116 | 0.011 | 0.058 |
+| Simple baseline (Otsu + opening) | 0.046 +/- 0.114 | 0.011 | 0.052 |
+| Pipeline A / B / C (first box) | - | - | 0.091 / 0.220 / 0.077 |
+| **Final pipeline** | **0.343 +/- 0.333** | **0.389** | **0.402** |
+
+The final pipeline still misses 55 of the 90 test scenes, so a person has to check its
+boxes. The causes are in `experiments/failure_final_test.md`.
+
+![Stages of the final pipeline](experiments/figures/final_04_stages.png)
 
 ## Problem statement
 
@@ -59,14 +74,14 @@ duplicate groups, one canonical copy per group is evaluated, and 134 redundant
 files are excluded. This imposes a label-noise ceiling of about 0.17 IoU on any
 detector and is reported with the results.
 
-## Week 9-10 results
+## Data split, baselines and image analysis
 
 ### Split
 
 | Set | Unique scenes | Purpose |
 |---|---:|---|
 | Development | 209 | all tuning and baseline measurement |
-| Test | 90 | untouched until Week 13 |
+| Test | 90 | used once, for the table at the top |
 
 Frozen in `data/splits/dev_test.json`, seed 42. No duplicate group straddles
 the two sets.
@@ -121,28 +136,30 @@ saved in `experiments/week10_findings.md`.
 ## Repository layout
 
 ```
-configs/baselines.yaml          Week-10 baseline configuration
-data/get_dataset.py             extract and validate the dataset
-data/README.md                  source, licence, duplicate audit
-data/splits/dev_test.json       frozen duplicate-aware split
-notebooks/01_image_analysis.ipynb   executed Week-10 analysis
+configs/                        one file per pipeline: baselines, pipeline_a/b/c, final
+data/                           download helper, source and licence, frozen split
+notebooks/01_image_analysis.ipynb   image analysis (executed)
+notebooks/02_results.ipynb      final results and failure analysis (executed)
+notebooks/02_week12_pipelines.ipynb Pipelines A/B/C on Colab
 src/data.py                     loader, boxes, split, controlled degradation
 src/metrics.py                  MSE, PSNR, mask/box IoU, count error
-src/enhancement.py              histograms, point transforms, smoothing
-src/pipeline.py                 the two baselines
-src/evaluate.py                 dev evaluation, log, figure
-tests/test_data.py              controlled-degradation checks
-tests/test_enhancement.py       hand-worked and OpenCV-matched checks
-tests/test_metrics.py           hand-worked metric checks
-experiments/                    log, per-image CSV, summary, findings, figures
-docs/checkpoint_w9_w10.md       evidence for both checkpoints
-app/                            demo app (Weeks 13-14)
-report/                         report PDF and slides (Weeks 13-14)
+src/enhancement.py              histograms, point transforms, smoothing, sharpening
+src/restoration.py              mean-type and order-statistic filters
+src/frequency.py                DFT, spectrum, ideal/Butterworth/Gaussian filters
+src/segmentation.py             edge detectors, point/line masks, thresholds, edge linking
+src/morphology.py               morphology, hole filling, labelling, plate candidates
+src/pipeline.py                 two baselines, Pipelines A/B/C, final pipeline
+src/run_pipeline.py             one photo -> plate box, marked image, stage images
+src/evaluate.py                 development evaluation of baselines and A/B/C
+src/final_study.py              tuning and ablations of the final pipeline
+src/final_evaluation.py         3 noise levels x 3 seeds; held-out test set
+src/failure_final.py            causes of the failures, 20 worst scenes
+src/*_study.py, enhancement_ablation.py   studies of the single stages
+tests/                          hand-worked and OpenCV-matched checks
+experiments/                    experiment_log.csv, tables, figures
+app/                            Gradio demo
+report/                         report PDF, slides
 ```
-
-Weeks 11-12 add `restoration.py`, `frequency.py`, `segmentation.py`,
-`morphology.py`, `run_pipeline.py` and Pipelines A/B/C. `enhancement.py`
-already covers histograms, point transformations and smoothing.
 
 ## Setup and commands
 
@@ -150,27 +167,31 @@ already covers histograms, point transformations and smoothing.
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
 python data/get_dataset.py --archive /path/to/car-license-plate-DatasetNinja.tar
-python -m unittest discover -s tests -v
-python -m src.evaluate
-python -m nbconvert --to notebook --execute --inplace notebooks/01_image_analysis.ipynb
 ```
 
-On Colab, clone/upload the repository and dataset, run the same commands, and
-skip installing OpenCV if it is already present. Pinned versions are in
-`requirements.txt`; the local verification used
-`opencv-python-headless==4.10.0.84` (same `cv2` API, no GUI).
+| Purpose | Command |
+|---|---|
+| **Reproduce the test metrics** | `python -m src.final_evaluation test` |
+| Run the pipeline on a photo | `python -m src.run_pipeline photo.jpg --out output` |
+| Live demo | `pip install -r app/requirements.txt` then `python app/app.py` |
+| Unit tests | `python -m unittest discover -s tests` |
+| Baselines and Pipelines A/B/C, dev split, with noise | `python -m src.evaluate` |
+| Tuning and ablations of the final pipeline | `python -m src.final_study` |
+| 3 noise levels x 3 seeds | `python -m src.final_evaluation noise` |
+| Failure analysis | `python -m src.failure_final --split test` |
+| Stage studies | `python -m src.enhancement_study`, `src.enhancement_ablation`, `src.restoration_study`, `src.segmentation_study`, `src.morphology_study` |
 
-Reproducibility: one seed (42), one frozen split file, and one command per
-result. `python -m src.evaluate` rewrites the baseline table, CSV, log rows and
-figure deterministically. The test split is read by no Week-9/10 command.
+One seed (42), one frozen split file and pinned versions. Only
+`final_evaluation test` and `failure_final --split test` read the test images, and
+`final_evaluation test` stops if `configs/final.yaml` differs from the configuration
+of the recorded test run. Every run adds its rows to
+`experiments/experiment_log.csv`. On Colab, run the same commands; its OpenCV is
+the same API.
 
-## Team roles 
+## Team
 
-Teams of six; for teams of five, merge the Tech Lead and Data/Baseline roles.
-
-| # | Role | Name | Work package (Weeks 9-10) |
+| # | Role | Name | First work package |
 |---|---|---|---|
 | 1  | Tech Lead | ahmed | problem framing, repository, config, integration, review |
 | 2  | Data & Baseline Engineer | jooks | loader, duplicate audit, split, metrics, both baselines |
@@ -179,30 +200,23 @@ Teams of six; for teams of five, merge the Tech Lead and Data/Baseline roles.
 | 5  | Segmentation Engineer | malak | criteria audit, baseline/threshold review |
 | 6  | Morphology & Evaluation Engineer | habiba | failure-case review, evaluation plan, later demo |
 
-Every member still owes at least two NumPy implementations and one experiment,
-as required by the specification.
+### Contributions
 
-### Contribution table template (report)
+From the roles above, the commit history and the experiment log.
 
-| Member | Work package | Files | Experiments run |
-|---|---|---|---|
-| ahmed | Tech Lead | README, configs, review | split/baseline reproduction |
-| jooks | Data & Baseline | data.py, metrics.py, evaluate.py, tests | baseline dev run |
-| haneen | Enhancement | enhancement.py, enhancement_study.py, enhancement_ablation.py, tests | smoothing kernel-size study, point transformations, enhancement ablation |
-| judy | Restoration & Frequency | notebook sections 4-6 | noise/spectrum study |
-| malak | Segmentation | analysis review | criteria audit |
-| habiba | Morphology & Evaluation | evaluation review | baseline failure review |
+| Member | Files | Experiments |
+|---|---|---|
+| Ahmed Fayad | repository, config, README, noise models, review and merge of pull requests | split and baseline check |
+| Yousif (Jooks) | `data.py`, `metrics.py`, `evaluate.py`, baselines | baselines, noise robustness |
+| Haneen Hassan | `enhancement.py` and its studies; Week 13: final pipeline, `run_pipeline.py`, `final_*.py`, CI, report | smoothing and enhancement studies, final tuning, noise and test runs |
+| Judy Mohamed | `restoration.py`, `frequency.py`, tests | filter comparison (rerun on all dev scenes by Haneen) |
+| Malak | `segmentation.py`, `segmentation_study.py`, tests | detector and threshold studies |
+| Habiba Medhat | `morphology.py`, `morphology_study.py`, `failure_analysis.py`, first demo | structuring elements, failure causes |
 
-## Roadmap
+Pipelines A, B and C came with the team's Week-12 package.
 
-- **Week 9 - done:** topic and dataset settled, metric fixed, roles assigned,
-  repository and config created.
-- **Week 10 - done:** image analysis frozen, dev/test split with ground truth,
-  metric functions tested by hand, both baselines measured, controlled
-  degradation available.
-- **Weeks 11-12:** Pipelines A/B/C; NumPy implementations checked against
-  OpenCV; kernel/cutoff/threshold/structuring-element tuning; four ablations.
-- **Week 13:** single test-set evaluation, failure analysis of worst images,
-  frozen results, report draft.
-- **Week 14:** tag `v1.0`, report PDF and slides in `report/`, live demo,
-  individual defense.
+## Use of AI tools
+
+An AI coding assistant (Claude) helped to write code, run experiments and draft text,
+most of all in the Week-13 integration (final pipeline, its studies, report and
+slides). Details are in the report. Each member explains their own part.

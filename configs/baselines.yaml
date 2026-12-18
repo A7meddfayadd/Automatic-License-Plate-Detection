@@ -12,6 +12,9 @@ baselines:
     opening_kernel: 3
     min_area: 100
 
+# Pipelines A, B and C have one file each: pipeline_a.yaml, pipeline_b.yaml,
+# pipeline_c.yaml. The final pipeline is in final.yaml.
+
 degradation:
   seed: 42
   # Three levels per noise type for the Week-11 robustness study.

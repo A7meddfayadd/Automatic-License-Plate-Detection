@@ -409,3 +409,23 @@ def gradient_sharpen(image: np.ndarray, weight: float = 0.25) -> np.ndarray:
     """
     image = _check_gray(image)
     return _to_uint8(image.astype(np.float64) + weight * gradient_magnitude(image))
+
+
+def impulse_fraction(image: np.ndarray, jump: int = 60) -> float:
+    """Share of pixels that look like salt-and-pepper impulses.
+
+    An impulse is a pixel at 0 or 255 that differs from its 3x3 median by more
+    than ``jump`` levels.  Saturated sky or black bumpers have a median near the
+    same level, so they are not counted.
+    """
+    image = _check_gray(image)
+    extreme = (image == 0) | (image == MAX_LEVEL)
+    if not extreme.any():
+        return 0.0
+    middle = median_filter(image, 3).astype(np.int16)
+    return float(np.mean(extreme & (np.abs(image.astype(np.int16) - middle) > jump)))
+
+
+def remove_impulses(image: np.ndarray, limit: float = 0.003) -> np.ndarray:
+    """Median 3x3 only when more than ``limit`` of the pixels are impulses."""
+    return median_filter(image, 3) if impulse_fraction(image) > limit else image.copy()

@@ -9,6 +9,7 @@ import unittest
 
 import numpy as np
 
+from src import enhancement
 from src import enhancement_ablation as abl
 from src import pipeline
 
@@ -38,6 +39,38 @@ class VariantTests(unittest.TestCase):
     def test_every_variant_has_log_slug(self):
         self.assertEqual(set(abl.VARIANTS), set(abl.VARIANT_SLUGS))
         self.assertEqual({c[0] for c in abl.CONDITIONS}, set(abl.CONDITION_SLUGS))
+
+
+class SharpeningVariantTests(unittest.TestCase):
+    """Sharpening variants strengthen an edge; flat areas stay untouched."""
+
+    @staticmethod
+    def step(low: int = 100, high: int = 150) -> np.ndarray:
+        """7 x 8 image with one vertical step between columns 3 and 4."""
+        image = np.full((7, 8), low, dtype=np.uint8)
+        image[:, 4:] = high
+        return image
+
+    def test_laplacian_step_hand_worked(self):
+        # Beside the step lap = +50 (dark side) and -50 (bright side), so
+        # g = f - lap gives 100 - 50 = 50 and 150 + 50 = 200; elsewhere lap = 0.
+        out = abl.VARIANTS["laplacian sharpen"](self.step())
+        self.assertEqual(out[3].tolist(), [100, 100, 100, 50, 200, 150, 150, 150])
+
+    def test_gradient_step_hand_worked(self):
+        # Sobel gx = (1 + 2 + 1) * 50 = 200 beside the step, gy = 0, so
+        # g = f + 0.25 * 200 = f + 50 in those two columns only.
+        out = abl.VARIANTS["gradient sharpen"](self.step())
+        self.assertEqual(out[3].tolist(), [100, 100, 100, 150, 200, 150, 150, 150])
+
+    def test_combined_variant_smooths_first(self):
+        image = np.random.default_rng(42).integers(0, 256, (30, 40), dtype=np.uint8)
+        expected = enhancement.laplacian_sharpen(enhancement.gaussian_filter(image, 3))
+        out = abl.VARIANTS["gaussian 3x3 + laplacian"](image)
+        self.assertTrue(np.array_equal(out, expected))
+
+    def test_sharpen_variants_are_registered(self):
+        self.assertTrue(set(abl.SHARPEN_VARIANTS) <= set(abl.VARIANTS))
 
 
 class ScoreTests(unittest.TestCase):

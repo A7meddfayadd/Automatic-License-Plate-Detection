@@ -1,5 +1,15 @@
+"""Spatial restoration filters written in NumPy (sliding windows, reflect-101 borders).
+
+Mean-type filters (mean, midpoint, alpha-trimmed) and order-statistic filters
+(median, max, min). All keep the size and data type of the input image.
+"""
+
+from __future__ import annotations
+
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
+
+from . import metrics
 
 
 def _prepare_image(image: np.ndarray) -> tuple[np.ndarray, np.dtype]:
@@ -19,7 +29,10 @@ def _finalize_image(arr: np.ndarray, orig_dtype: np.dtype) -> np.ndarray:
     return arr.astype(orig_dtype)
 
 
-def _window_reduce(image: np.ndarray, kernel_size: int, reducer, return_dtype=None) -> np.ndarray:
+def _window_reduce(
+    image: np.ndarray, kernel_size: int, reducer, return_dtype=None
+) -> np.ndarray:
+    """Apply ``reducer`` to the flattened ``k x k`` window around every pixel."""
     if kernel_size % 2 == 0 or kernel_size < 1:
         raise ValueError("kernel_size must be a positive odd integer.")
     arr, orig_dtype = _prepare_image(image)
@@ -70,7 +83,9 @@ def midpoint_filter(image: np.ndarray, kernel_size: int = 3) -> np.ndarray:
     return _window_reduce(image, kernel_size, _midpoint)
 
 
-def alpha_trimmed_mean_filter(image: np.ndarray, kernel_size: int = 3, d: int = 2) -> np.ndarray:
+def alpha_trimmed_mean_filter(
+    image: np.ndarray, kernel_size: int = 3, d: int = 2
+) -> np.ndarray:
     """
     Alpha-trimmed mean filter implemented with NumPy.
     Removes `d` lowest and `d` highest values in each window,
@@ -90,18 +105,6 @@ def alpha_trimmed_mean_filter(image: np.ndarray, kernel_size: int = 3, d: int = 
     return _window_reduce(image, kernel_size, _alpha_trim)
 
 
-def compute_mse(reference: np.ndarray, restored: np.ndarray) -> float:
-    """Mean Squared Error between reference and restored images."""
-    ref = np.asarray(reference, dtype=np.float64)
-    res = np.asarray(restored, dtype=np.float64)
-    if ref.shape != res.shape:
-        raise ValueError(f"Shape mismatch: {ref.shape} vs {res.shape}")
-    return float(np.mean((ref - res) ** 2))
-
-
-def compute_psnr(reference: np.ndarray, restored: np.ndarray, max_val: float = 255.0) -> float:
-    """Peak Signal-to-Noise Ratio (dB)."""
-    mse = compute_mse(reference, restored)
-    if mse == 0.0:
-        return float("inf")
-    return float(10.0 * np.log10((max_val ** 2) / mse))
+# One implementation for the whole project: these names are kept for the tests.
+compute_mse = metrics.mse
+compute_psnr = metrics.psnr

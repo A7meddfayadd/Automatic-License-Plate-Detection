@@ -13,6 +13,7 @@ from app import app as demo
 from src import failure_analysis as fa
 from src import metrics
 from src import morphology_study as study
+from src.run_pipeline import STAGE_TITLES
 
 
 def synthetic_car(seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
@@ -94,19 +95,23 @@ class FailureCauseTests(unittest.TestCase):
 
 
 class DemoTests(unittest.TestCase):
-    def test_process_returns_six_stages_and_finds_plate(self):
+    """The demo shows the result first, then one image per pipeline stage."""
+
+    def test_process_returns_result_and_every_stage(self):
         gray, _ = synthetic_car()
         rgb = np.stack([gray] * 3, axis=-1)
         gallery, message = demo.process(rgb)
-        self.assertEqual(len(gallery), 6)
-        self.assertEqual(gallery[-1][0].shape, rgb.shape)
-        self.assertTrue(message.startswith("Plate found"))
+        self.assertEqual(len(gallery), 1 + len(STAGE_TITLES))
+        self.assertEqual(gallery[0][0].shape, rgb.shape)
+        for (_, caption), (_, title) in zip(gallery[1:], STAGE_TITLES):
+            self.assertTrue(caption.endswith(title), caption)
+        self.assertTrue(message.startswith("plate at"), message)
 
     def test_process_accepts_rgba_and_gray(self):
         gray, _ = synthetic_car()
         rgba = np.dstack([gray, gray, gray, np.full_like(gray, 255)])
-        self.assertEqual(len(demo.process(rgba)[0]), 6)
-        self.assertEqual(len(demo.process(gray)[0]), 6)
+        for image in (rgba, gray):
+            self.assertEqual(len(demo.process(image)[0]), 1 + len(STAGE_TITLES))
 
 
 if __name__ == "__main__":
