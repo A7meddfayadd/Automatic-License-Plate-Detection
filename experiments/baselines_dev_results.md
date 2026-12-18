@@ -1,14 +1,14 @@
 # Week 10 - baseline results (development split)
 
-Generated: 2026-12-18T05:50:47+02:00  
+Generated: 2026-12-18T17:02:19+02:00  
 Split seed: 42  
 Development scenes: 209; test scenes: 90; derived from 299 unique scenes among 433 files (duplicate groups kept together)  
 Metric: bounding-box IoU of the single predicted plate candidate against the best reference box; hit rate at IoU >= 0.5.
 
 | Pipeline | Mean IoU | Std IoU | Median IoU | Hit@0.5 | Mean count error | ms/image |
 |---|---:|---:|---:|---:|---:|---:|
-| trivial | 0.0579 | 0.1606 | 0.0115 | 0.033 | 0.105 | 2.81 |
-| simple | 0.0523 | 0.1470 | 0.0100 | 0.029 | 0.105 | 2.25 |
+| trivial | 0.0579 | 0.1606 | 0.0115 | 0.033 | 0.105 | 6.60 |
+| simple | 0.0523 | 0.1470 | 0.0100 | 0.029 | 0.105 | 6.03 |
 
 Best and worst cases:
 
