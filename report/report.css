@@ -1,0 +1,42 @@
+/* IEEE-like two-column layout for report.html */
+@page {
+  size: A4;
+  margin: 18mm 15mm 19mm 15mm;
+  @bottom-center { content: counter(page); font: 8pt "Times New Roman", serif; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 10pt/1.17 "Times New Roman", Times, serif; color: #000; }
+h1 { font-size: 21pt; font-weight: normal; text-align: center; margin: 0 0 7pt; line-height: 1.1; }
+.authors { text-align: center; font-size: 10.5pt; margin-bottom: 11pt; }
+.authors i { font-size: 9.5pt; }
+main { columns: 2; column-gap: 6mm; text-align: justify; hyphens: auto; }
+p { margin: 0 0 4pt; text-indent: 3.5mm; }
+p.first, .abstract p, li p, figcaption, .cap { text-indent: 0; }
+h2 { font-size: 10pt; font-weight: normal; font-variant: small-caps; text-align: center;
+  margin: 9pt 0 4pt; break-after: avoid; letter-spacing: .3pt; }
+h3 { font-size: 10pt; font-weight: normal; font-style: italic; margin: 6pt 0 3pt;
+  text-align: left; break-after: avoid; }
+.abstract { font-size: 9pt; font-weight: bold; }
+.abstract p { margin-bottom: 5pt; }
+ul, ol { margin: 2pt 0 5pt; padding-left: 5mm; }
+li { margin-bottom: 1.5pt; }
+figure { margin: 6pt 0 8pt; break-inside: avoid; }
+figure img, figure svg { width: 100%; display: block; }
+figcaption { font-size: 8pt; margin-top: 3pt; text-align: justify; line-height: 1.12; }
+.wide { column-span: all; margin: 8pt 0 9pt; }
+.wide figcaption { text-align: center; }
+.table { margin: 7pt 0 9pt; break-inside: avoid; }
+.cap { font-size: 8pt; text-align: center; margin-bottom: 3pt; line-height: 1.15; }
+.cap b { font-weight: normal; display: block; }
+.cap span { font-variant: small-caps; }
+table { border-collapse: collapse; width: 100%; font-size: 8pt; line-height: 1.14;
+  border-top: .8pt solid #000; border-bottom: .8pt solid #000; text-align: left; hyphens: none; }
+th { border-bottom: .5pt solid #000; font-weight: bold; }
+th, td { padding: 1.3pt 2.5pt; vertical-align: top; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+tr.final td { font-weight: bold; }
+tr.sep td { border-top: .4pt solid #888; }
+code { font: 8pt Consolas, "Courier New", monospace; overflow-wrap: anywhere; }
+.eq { text-align: center; text-indent: 0; margin: 3pt 0 5pt; font-style: italic; }
+.refs { font-size: 8pt; line-height: 1.12; }
+.refs p { padding-left: 5mm; text-indent: -5mm; margin-bottom: 2pt; text-align: left; }

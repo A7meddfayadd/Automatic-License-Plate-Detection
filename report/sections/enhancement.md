@@ -276,4 +276,4 @@ tuned further. Sharpening was tested at one strength per method
 (Laplacian 1.0, gradient 0.25); weaker settings were not tuned.
 
 *Use of AI tools: an AI coding assistant (Claude) helped draft parts of the
-code and of this text; all code was reviewed, tested and run by the author.*
+code and of this text; every number comes from the runs in `experiments/`.*
