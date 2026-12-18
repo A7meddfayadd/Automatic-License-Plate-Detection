@@ -1,6 +1,6 @@
 # Week 13 - failure analysis of the final pipeline (dev split)
 
-Generated: 2026-12-18T17:04:01+02:00  
+Generated: 2026-12-18T17:17:32+02:00  
 Command: `python -m src.failure_final --split dev`  
 Scenes: 209; failures (IoU < 0.5): 113 (54%).
 

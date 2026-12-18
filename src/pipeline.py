@@ -409,6 +409,24 @@ def score_terms(box: tuple[int, int, int, int], table: np.ndarray) -> dict[str, 
     }
 
 
+def join_row_neighbours(boxes: list[tuple[int, int, int, int]],
+                        gap: float) -> list[tuple[int, int, int, int]]:
+    """Unions of two boxes that look like parts of one text row.
+
+    Both boxes have similar heights (ratio at most 1.6), share at least 60 % of the
+    smaller height vertically and are at most ``gap`` box heights apart.
+    """
+    unions = []
+    for i, (ax1, ay1, ax2, ay2) in enumerate(boxes):
+        for bx1, by1, bx2, by2 in boxes[i + 1:]:
+            low, high = sorted((ay2 - ay1, by2 - by1))
+            shared = min(ay2, by2) - max(ay1, by1)
+            distance = max(ax1, bx1) - min(ax2, bx2)
+            if high <= 1.6 * low and shared >= 0.6 * low and 0 <= distance <= gap * high:
+                unions.append((min(ax1, bx1), min(ay1, by1), max(ax2, bx2), max(ay2, by2)))
+    return unions
+
+
 def pipeline_final(
     gray: np.ndarray,
     *,
@@ -430,6 +448,7 @@ def pipeline_final(
     selection: str = "score",
     terms: tuple[str, ...] = SCORE_TERMS,
     pad_y: float = 0.0,
+    join_gap: float = 0.0,
 ) -> PipelineResult:
     """Final pipeline: one box, the candidate that looks most like a plate.
 
@@ -441,7 +460,9 @@ def pipeline_final(
 
     The box is extended by ``pad_y`` box heights above and below, because the
     edge mask covers the characters and not the plate margin. ``boxes`` holds one
-    row, or none when nothing passes the filters.
+    row, or none when nothing passes the filters. ``join_gap`` > 0 also scores pairs of
+    neighbouring blobs of one text row (proposed after the failure analysis, not part
+    of the saved configuration).
     """
     gray = _validate_gray(gray)
     rows, cols = gray.shape
@@ -462,12 +483,20 @@ def pipeline_final(
         if fill_holes:
             blobs = morphology.fill_holes(blobs)
         combined = np.maximum(combined, blobs)
+        largest = int(max_area_fraction * rows * cols)
         for box in morphology.candidate_boxes(
             blobs, min_area=90, min_aspect=min_aspect, max_aspect=max_aspect,
-            max_area=int(max_area_fraction * rows * cols),
+            max_area=largest,
         ):
             if box[2] - box[0] >= 15 and box[3] - box[1] >= 6:
                 found.add(box)
+        if join_gap > 0:
+            parts = [(x1, y1, x2, y2) for x1, y1, x2, y2 in morphology.candidate_boxes(
+                blobs, min_area=30, min_aspect=0.2, max_aspect=max_aspect,
+                max_area=largest) if y2 - y1 >= 6]
+            for x1, y1, x2, y2 in join_row_neighbours(parts, join_gap):
+                if min_aspect <= (x2 - x1) / (y2 - y1) <= max_aspect:
+                    found.add((x1, y1, x2, y2))
 
     marks.append(time.perf_counter())
     candidates = sorted(found)

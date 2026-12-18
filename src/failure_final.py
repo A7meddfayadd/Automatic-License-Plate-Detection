@@ -19,14 +19,21 @@ the pipeline's own intermediate results, so no label is set by hand:
 The table also gives image properties (plate width, gray-level deviation inside the
 plate, sharpness) that help to explain the cause.
 
-Outputs under ``experiments/``: ``failure_final_<split>.csv`` and ``.md``, and the
-figures ``fail_02_worst20_<split>.png`` and ``fail_03_stages_<split>.png``.
+On the development split the command also tests the fix proposed for the most common
+cause, ``fragmented``: boxes of neighbouring blobs in one text row are joined and
+scored as extra candidates (``join_gap`` of ``pipeline_final``).
+
+Outputs under ``experiments/``: ``failure_final_<split>.csv`` and ``.md``, the figures
+``fail_02_worst20_<split>.png`` and ``fail_03_stages_<split>.png``, and
+``failure_fix_dev.md`` with ``W13-FIX-*`` log rows.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import time
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 
 import matplotlib
@@ -35,11 +42,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from . import data, enhancement, metrics, morphology, pipeline, run_pipeline
+from . import (
+    data, enhancement, enhancement_study, metrics, morphology, pipeline, run_pipeline,
+)
 from .failure_analysis import blob_boxes, box_area
 
 HIT_IOU = 0.5
 N_WORST = 20
+JOIN_GAPS = (0.0, 0.5, 1.0, 1.5)
 EXPERIMENTS = data.PROJECT_ROOT / "experiments"
 FIGURES = EXPERIMENTS / "figures"
 CAUSES = {
@@ -203,6 +213,55 @@ def write_outputs(records: list[dict], split: str) -> None:
     (EXPERIMENTS / f"failure_final_{split}.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def fix_scene(sample: data.Sample) -> list[float]:
+    """IoU on one scene for every value of ``JOIN_GAPS``."""
+    gray = data.load_image(sample.image_path, color=False)
+    settings = run_pipeline.load_settings()
+    ious = []
+    for gap in JOIN_GAPS:
+        boxes = pipeline.pipeline_final(gray, **{**settings, "join_gap": gap}).boxes
+        box = boxes[0] if len(boxes) else None
+        ious.append(metrics.best_box_iou(box, sample.boxes)[0])
+    return ious
+
+
+def test_fix(samples: list[data.Sample], workers: int = 4) -> None:
+    """Measure the proposed fix on the development split and log it."""
+    begin = time.perf_counter()
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        table = np.asarray(list(pool.map(fix_scene, samples, chunksize=4)))
+    seconds = time.perf_counter() - begin
+    lines = [
+        "# Week 13 - proposed fix for fragmented plates (development split)", "",
+        f"Generated: {datetime.now().astimezone().isoformat(timespec='seconds')}  ",
+        "Command: `python -m src.failure_final --split dev`  ",
+        "Two blobs of one text row, at most `join_gap` box heights apart, also form a "
+        "candidate. 0 is the saved configuration.", "",
+        "| join_gap | Mean IoU | Hit@0.5 | Scenes better | Scenes worse |",
+        "|---:|---:|---:|---:|---:|",
+    ]
+    log_rows = []
+    for column, gap in enumerate(JOIN_GAPS):
+        ious = table[:, column]
+        hit = float(np.mean(ious >= HIT_IOU))
+        better = int(np.sum(ious > table[:, 0] + 1e-9))
+        worse = int(np.sum(ious < table[:, 0] - 1e-9))
+        lines.append(f"| {gap:g} | {ious.mean():.4f} | {hit:.3f} | {better} | {worse} |")
+        log_rows.append({
+            "run_id": f"W13-FIX-JOIN-{gap:g}".replace(".", "P"),
+            "date": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "author": "haneen (final pipeline integration)", "pipeline": "pipeline_final",
+            "stage": "failure_fix", "method": "join row neighbours",
+            "parameters": f"join_gap={gap:g}", "seed": 42,
+            "processing_time_s": f"{seconds:.1f}", "metric_name": "mean_box_iou_dev",
+            "metric_value": f"{ious.mean():.4f}",
+            "notes": f"dev split; {len(ious)} unique scenes; hit@0.5={hit:.3f}; "
+                     f"{better} better, {worse} worse than join_gap=0"})
+    enhancement_study.upsert_log(log_rows)
+    (EXPERIMENTS / "failure_fix_dev.md").write_text("\n".join(lines) + "\n",
+                                                    encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Analyse one split and write the tables and figures."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -217,6 +276,8 @@ def main(argv: list[str] | None = None) -> int:
     rows = worst(records)
     plot_worst(rows, by_name, FIGURES / f"fail_02_worst20_{args.split}.png")
     plot_stages(rows, by_name, FIGURES / f"fail_03_stages_{args.split}.png")
+    if args.split == "dev":
+        test_fix(selected)
     print(f"{sum(bool(r['cause']) for r in records)} failures in {len(records)} scenes")
     return 0
 

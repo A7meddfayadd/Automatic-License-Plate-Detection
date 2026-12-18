@@ -62,6 +62,14 @@ class ScoreTests(unittest.TestCase):
         self.assertAlmostEqual(terms["contrast"], np.log(20.0 / (5.0 + 5.0)))
 
 
+class JoinTests(unittest.TestCase):
+    def test_only_close_boxes_of_one_row_are_joined(self):
+        left, right = (10, 10, 30, 20), (35, 11, 60, 21)
+        lower, far = (35, 40, 60, 50), (200, 10, 220, 20)
+        unions = pipeline.join_row_neighbours([left, right, lower, far], gap=1.0)
+        self.assertEqual(unions, [(10, 10, 60, 21)])
+
+
 class FinalPipelineTests(unittest.TestCase):
     def test_finds_the_plate(self):
         image, truth = plate_scene()
@@ -87,7 +95,7 @@ class FinalPipelineTests(unittest.TestCase):
             {"smoothing": "frequency"}, {"smoothing": "median"}, {"smoothing": "none"},
             {"edge": "log"}, {"edge": "line"}, {"grouping": "linking"},
             {"grouping": "none"}, {"order": "open-close"}, {"selection": "largest"},
-            {"fill_holes": True}, {"shape": "ellipse"}, {"shape": "cross"},
+            {"fill_holes": True}, {"join_gap": 1.0}, {"shape": "ellipse"}, {"shape": "cross"},
         ):
             with self.subTest(change):
                 boxes = pipeline.pipeline_final(image, **change).boxes
