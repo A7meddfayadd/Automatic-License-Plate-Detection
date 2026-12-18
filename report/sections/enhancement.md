@@ -151,7 +151,7 @@ Week-10 baselines, which threshold raw intensity, a *proxy Pipeline A* built
 only from merged modules is used until the real Pipeline A is integrated:
 |Sobel gx| -> Otsu threshold -> morphology (closing 15 x 3, opening 3 x 3,
 plate-shaped boxes, from the morphology study). The proxy has no smoothing of
-its own, so the variant "none" is Pipeline A without enhancement. The 54 runs
+its own, so the variant "none" is Pipeline A without enhancement. The 81 runs
 are logged as `W11-ENH-ABL-*`.
 
 **Table E4.** Mean plate IoU on the development split (hit rate at IoU >= 0.5
@@ -165,6 +165,9 @@ in brackets) for the proxy Pipeline A.
 | contrast stretch | 0.191 (0.220) | 0.111 (0.124) | 0.000 (0.000) |
 | stretch + Gaussian 3x3 | 0.239 (0.263) | 0.212 (0.234) | 0.004 (0.000) |
 | histogram equalization | 0.161 (0.172) | 0.048 (0.053) | 0.001 (0.000) |
+| Laplacian sharpening | 0.196 (0.225) | 0.000 (0.000) | 0.042 (0.024) |
+| gradient sharpening | 0.174 (0.191) | 0.082 (0.077) | 0.010 (0.010) |
+| Gaussian 3x3 + Laplacian | 0.184 (0.206) | 0.104 (0.110) | 0.000 (0.000) |
 
 ![Fig. E5](../../experiments/figures/enh_05_ablation_iou.png)
 
@@ -181,9 +184,37 @@ recovers IoU 0.206; Gaussian smoothing spreads them instead (0.004). Point
 transformations do not help: the gradient followed by an Otsu threshold is
 almost unchanged by a monotonic stretch (-0.010), and histogram equalization
 amplifies background texture and lowers IoU in every setting (-0.040 on clean,
--0.065 under Gaussian noise). On the intensity-threshold baselines every
-change stays within +/- 0.015 IoU around 0.05, as expected for pipelines that
-select the largest bright region rather than the plate.
+-0.065 under Gaussian noise). On the intensity-threshold baselines the mean IoU
+never exceeds 0.061 whatever the variant, as expected for pipelines that select
+the largest bright region rather than the plate.
+
+**Sharpening comparison.** The last three rows of Table E4 test Laplacian
+sharpening `g = f - lap(f)`, gradient sharpening `g = f + 0.25 |grad f|`, and
+the Laplacian after Gaussian 3 x 3. The defect they correct is blur: in Fig. E6
+the Laplacian makes the strokes of the plate crisper and nearly doubles the mean
+|gx| of the image, at the cost of more pixels clipped at 0 or 255. Gradient
+sharpening only adds brightness, so it thickens the bright characters and closes
+the gaps between them. Neither helps localization:
+
+- *Clean images:* the Laplacian changes almost nothing (-0.005; 47 images better,
+  60 worse) and gradient sharpening lowers IoU (-0.027). Stronger edges appear
+  in the background as well as on the plate, and the Otsu threshold follows
+  the overall edge strength, so the plate does not stand out more.
+- *Gaussian noise:* the second derivative amplifies pixel noise, the closing
+  joins the noise edges over the image, and no scene improves (0.113 -> 0.000).
+  Gradient sharpening loses less (-0.031) because the Sobel kernel smooths along
+  the edge.
+- *Salt-and-pepper noise:* the Laplacian gives a small rise (0.000 -> 0.042), far
+  below the median filter (0.206), so it is not a repair for impulses.
+- *Smoothing first* does not rescue it: Gaussian + Laplacian stays below Gaussian
+  alone on clean (0.184 against 0.245) and noisy images (0.104 against 0.213),
+  because the sharpening restores part of the noise the Gaussian removed.
+
+![Fig. E6](../../experiments/figures/enh_06_sharpening.png)
+
+*Fig. E6. Plate region, histogram of the whole image and |Sobel gx| of Cars233
+after each sharpening variant; the |gx| panels share one scale, and so do the
+histograms.*
 
 ## Decision for Pipeline A
 
@@ -193,8 +224,9 @@ the noise in the raw photos is Gaussian-like (Week-10 residual sigma about
 E4); **median 3 x 3** replaces it when impulse noise is expected. No point
 transformation is added: contrast stretching does not change the gradient
 result and histogram equalization lowers IoU.
-Sharpening is not used before the gradient stage: it amplifies noise, and the
-Sobel operator already responds to the edges it would strengthen. Fig. E4 shows
+Sharpening is not used before the gradient stage: no sharpening variant beats
+Gaussian 3 x 3 on clean or Gaussian-noise images, and the Laplacian fails
+completely under Gaussian noise (Table E4). Fig. E4 shows
 the input and the Sobel magnitude with and without the chosen filter: the
 background texture weakens while the plate edges remain.
 
@@ -213,7 +245,8 @@ change when the segmentation stage is integrated, and the ablation is re-run
 with the same command (`python -m src.enhancement_ablation`), which picks up
 `src.pipeline.pipeline_a` automatically. A single best filter per noise type is
 chosen; an adaptive choice (detecting impulse noise and switching to the
-median) is not implemented.
+median) is not implemented. Sharpening was tested at one strength per method
+(Laplacian 1.0, gradient 0.25); weaker settings were not tuned.
 
 *Use of AI tools: an AI coding assistant (Claude) helped draft parts of the
 code and of this text; all code was reviewed, tested and run by the author.*
