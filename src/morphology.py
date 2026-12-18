@@ -26,6 +26,35 @@ def rect_kernel(width: int, height: int) -> np.ndarray:
     return np.ones((height, width), dtype=np.uint8)
 
 
+def ellipse_kernel(width: int, height: int) -> np.ndarray:
+    """Elliptical structuring element inscribed in ``height x width``.
+
+    A cell belongs to the element when its centre satisfies
+    ``(x / a)^2 + (y / b)^2 <= 1`` with ``a = width / 2`` and ``b = height / 2``
+    measured from the middle.  *Hand-worked 5x3:* the corner is at (2, 1), and
+    (2 / 2.5)^2 + (1 / 1.5)^2 = 0.64 + 0.44 = 1.08 > 1, so only the corners drop.
+    """
+    if width < 1 or height < 1:
+        raise ValueError("width and height must be positive")
+    y, x = np.ogrid[:height, :width]
+    dx = (x - (width - 1) / 2) / (width / 2)
+    dy = (y - (height - 1) / 2) / (height / 2)
+    return (dx**2 + dy**2 <= 1.0).astype(np.uint8)
+
+
+def cross_kernel(width: int, height: int) -> np.ndarray:
+    """Cross-shaped element: the middle row and the middle column."""
+    if width < 1 or height < 1:
+        raise ValueError("width and height must be positive")
+    kernel = np.zeros((height, width), dtype=np.uint8)
+    kernel[height // 2, :] = 1
+    kernel[:, width // 2] = 1
+    return kernel
+
+
+KERNEL_SHAPES = {"rect": rect_kernel, "ellipse": ellipse_kernel, "cross": cross_kernel}
+
+
 def _check_inputs(image: np.ndarray, kernel: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     image = np.asarray(image)
     kernel = np.asarray(kernel)
@@ -91,6 +120,57 @@ def opening(image: np.ndarray, kernel: np.ndarray) -> np.ndarray:
 def closing(image: np.ndarray, kernel: np.ndarray) -> np.ndarray:
     """Dilation then erosion: fills gaps smaller than the element, keeps the outline."""
     return erode(dilate(image, kernel), kernel)
+
+
+def fill_holes(mask: np.ndarray) -> np.ndarray:
+    """Fill background regions that are not connected to the image border.
+
+    Hole filling by reconstruction: start from the background pixels on the
+    border, grow them with a 3x3 cross and keep only background pixels after
+    every step.  Background that is never reached is a hole.  The growth is run
+    along whole rows and columns (cumulative passes), so it needs few iterations.
+    Same result as ``scipy.ndimage.binary_fill_holes``; output is 0/255.
+    """
+    background = np.asarray(mask) == 0
+    if background.ndim != 2:
+        raise ValueError("expected a 2-D mask")
+    reached = np.zeros_like(background)
+    reached[0, :] = reached[-1, :] = True
+    reached[:, 0] = reached[:, -1] = True
+    reached &= background
+    while True:
+        before = np.count_nonzero(reached)
+        for axis in (0, 1):
+            for step in (1, -1):
+                reached = _sweep(reached, background, axis, step)
+        if np.count_nonzero(reached) == before:
+            break
+    return np.where(reached, 0, 255).astype(np.uint8)
+
+
+def _sweep(reached: np.ndarray, allowed: np.ndarray, axis: int, step: int) -> np.ndarray:
+    """Spread ``reached`` along one direction until the next blocked pixel.
+
+    For every pixel the position of the last reached pixel and of the last
+    blocked pixel before it are found with a running maximum; the pixel is
+    reached when the reached one is the more recent.
+    """
+    grown = np.moveaxis(reached, axis, -1)[..., ::step]
+    free = np.moveaxis(allowed, axis, -1)[..., ::step]
+    position = np.arange(1, grown.shape[-1] + 1)
+    last_reached = np.maximum.accumulate(np.where(grown, position, 0), axis=-1)
+    last_blocked = np.maximum.accumulate(np.where(free, 0, position), axis=-1)
+    spread = (last_reached > last_blocked) & free
+    return np.moveaxis(spread[..., ::step], -1, axis)
+
+
+def remove_small_objects(mask: np.ndarray, min_pixels: int) -> np.ndarray:
+    """Delete 8-connected components with fewer than ``min_pixels`` pixels."""
+    binary = (np.asarray(mask) > 0).astype(np.uint8)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
+    keep = stats[:, cv2.CC_STAT_AREA] >= min_pixels
+    keep[0] = False  # label 0 is the background
+    return np.where(keep[labels], 255, 0).astype(np.uint8)
 
 
 def candidate_boxes(

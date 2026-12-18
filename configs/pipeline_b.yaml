@@ -1,0 +1,11 @@
+# Pipeline B: Gaussian smoothing, |Sobel gx|, Otsu, closing and opening. Used by src.evaluate.
+pipeline: pipeline_b
+settings:
+  smooth_size: 3
+  close_size: [15, 3]
+  open_size: [3, 3]
+  min_component_area: 40
+  min_aspect: 1.5
+  max_aspect: 8.0
+  max_area_fraction: 0.3
+  max_candidates: 6

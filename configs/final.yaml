@@ -1,0 +1,16 @@
+# Final pipeline (src.pipeline.pipeline_final), selected on the development
+# split by `python -m src.final_study`. Do not edit after the test run.
+pipeline: pipeline_final
+seed: 42
+settings:
+  impulse_limit: 0.003
+  smoothing: gaussian
+  smooth_size: 3
+  edge: sobel_x
+  threshold: otsu
+  close_widths: [9, 15]
+  close_height: 5
+  shape: ellipse
+  open_size: 3
+  fill_holes: false
+  pad_y: 0.1

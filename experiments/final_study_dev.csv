@@ -1,0 +1,42 @@
+part,question,variant,kept,n_images,mean_iou,std_iou,hit_rate,mean_iou_noise,ms_per_image
+tuning,smooth_size,1,0,209,0.3740,0.3356,0.4354,0.1661,150.8239
+tuning,smooth_size,3,1,209,0.3714,0.3375,0.4067,0.3327,179.8951
+tuning,smooth_size,5,0,209,0.3550,0.3377,0.3923,0.3412,209.0420
+tuning,threshold,global,0,209,0.3065,0.3051,0.3206,nan,180.7346
+tuning,threshold,otsu,1,209,0.3714,0.3375,0.4067,nan,184.2860
+tuning,threshold,adaptive,0,209,0.3335,0.3432,0.3541,nan,228.5767
+tuning,close_widths,[9],0,209,0.3444,0.3230,0.3397,nan,143.1232
+tuning,close_widths,[15],0,209,0.3714,0.3375,0.4067,nan,142.4297
+tuning,close_widths,[21],0,209,0.3458,0.3507,0.3780,nan,136.5224
+tuning,close_widths,"[9, 15]",1,209,0.3834,0.3231,0.4211,nan,146.3482
+tuning,close_widths,"[9, 15, 21]",0,209,0.3773,0.3288,0.4258,nan,154.6308
+tuning,close_widths,"[9, 15, 21, 31]",0,209,0.3695,0.3252,0.4211,nan,170.5939
+tuning,close_height,1,0,209,0.3730,0.3241,0.4019,nan,132.7217
+tuning,close_height,3,0,209,0.3834,0.3231,0.4211,nan,135.8808
+tuning,close_height,5,1,209,0.3854,0.3345,0.4402,nan,132.4512
+tuning,shape,rect,0,209,0.3854,0.3345,0.4402,nan,135.4048
+tuning,shape,ellipse,1,209,0.3940,0.3193,0.4306,nan,135.6626
+tuning,shape,cross,0,209,0.3575,0.3121,0.3493,nan,129.7445
+tuning,fill_holes,False,1,209,0.3940,0.3193,0.4306,nan,136.7231
+tuning,fill_holes,True,0,209,0.3940,0.3193,0.4306,nan,380.1420
+tuning,pad_y,0.0,0,209,0.3940,0.3193,0.4306,nan,125.8794
+tuning,pad_y,0.05,0,209,0.4017,0.3243,0.4498,nan,125.9529
+tuning,pad_y,0.1,1,209,0.4019,0.3238,0.4593,nan,124.6735
+tuning,pad_y,0.15,0,209,0.3947,0.3163,0.4306,nan,123.7238
+ablation,-,final configuration,1,209,0.4019,0.3238,0.4593,0.3576,148.1588
+ablation,Does smoothing help?,no smoothing,0,209,0.4211,0.3341,0.4928,0.2018,124.5623
+ablation,Spatial or frequency-domain smoothing?,frequency-domain Gaussian,0,209,0.4058,0.3254,0.4593,0.3608,204.8014
+ablation,Which spatial filter?,median 3x3,0,209,0.3781,0.3279,0.4258,0.3383,149.2131
+ablation,Which spatial filter?,mean 3x3,0,209,0.3801,0.3284,0.4306,0.3726,139.2101
+ablation,Which edge detector?,Sobel magnitude,0,209,0.1846,0.2633,0.1675,0.1872,161.0474
+ablation,Which edge detector?,Prewitt magnitude,0,209,0.1846,0.2664,0.1675,0.1883,163.5758
+ablation,Which edge detector?,LoG,0,209,0.1382,0.2361,0.1244,0.0519,180.6160
+ablation,Which edge detector?,vertical line mask,0,209,0.4185,0.3289,0.5072,0.1814,148.0578
+ablation,Does morphology help?,no morphology,0,209,0.0501,0.1202,0.0239,0.0427,131.8974
+ablation,Closing or edge linking?,row-wise edge linking,0,209,0.3871,0.3331,0.4354,0.3618,156.4546
+ablation,"Closing then opening, or the reverse?",opening then closing,0,209,0.2238,0.2840,0.1962,0.1876,136.8935
+ablation,How is the box chosen?,largest candidate,0,209,0.1465,0.2637,0.1579,0.1591,138.0221
+ablation,Which score term matters?,score without aspect,0,209,0.3940,0.3346,0.4450,0.3581,141.9054
+ablation,Which score term matters?,score without size,0,209,0.3530,0.3290,0.3923,0.3108,137.2808
+ablation,Which score term matters?,score without position,0,209,0.3626,0.3306,0.4163,0.3251,143.1872
+ablation,Which score term matters?,score without contrast,0,209,0.3807,0.3315,0.4402,0.3424,143.0971
