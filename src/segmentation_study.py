@@ -744,7 +744,8 @@ def write_report(path: Path, rows: list[dict], checks: list[dict], context: dict
                   "| Threshold | Mean IoU [95% CI] | Std | Hit@0.5 | Foreground | "
                   "No box | Delta vs reference [95% CI] |",
                   "|---|---|---:|---:|---:|---:|---|"]
-        otsu = by_id[f"A-{ {'magnitude': 'MAG', 'gx': 'GX', 'gy': 'GY'}[edge] }-G3-OTSU-MA20000"]
+        short = {"magnitude": "MAG", "gx": "GX", "gy": "GY"}[edge]
+        otsu = by_id[f"A-{short}-G3-OTSU-MA20000"]
         group = [("Otsu (Block A)", otsu)]
         for r in rows:
             if r["block"] == "B" and r["edge_map"] == edge:
@@ -807,7 +808,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", type=Path, default=data.PROJECT_ROOT / "experiments",
                         help="output folder (default: experiments/)")
     parser.add_argument("--log-csv", type=Path, default=None,
-                        help="experiment log to update (default: <out-dir>/experiment_log.csv)")
+                        help="experiment log to update "
+                        "(default: <out-dir>/experiment_log.csv)")
     args = parser.parse_args(argv)
     out_dir = args.out_dir
     log_csv = args.log_csv or out_dir / "experiment_log.csv"

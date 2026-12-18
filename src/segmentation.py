@@ -189,6 +189,59 @@ def sobel_x_edge_map(image: np.ndarray) -> np.ndarray:
     return _normalise_response(_correlate(image, _SOBEL_X))
 
 
+POINT_MASK = np.array([[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]], dtype=np.float64)
+LINE_MASKS = {
+    "horizontal": np.array([[-1, -1, -1], [2, 2, 2], [-1, -1, -1]], dtype=np.float64),
+    "vertical": np.array([[-1, 2, -1], [-1, 2, -1], [-1, 2, -1]], dtype=np.float64),
+    "+45": np.array([[-1, -1, 2], [-1, 2, -1], [2, -1, -1]], dtype=np.float64),
+    "-45": np.array([[2, -1, -1], [-1, 2, -1], [-1, -1, 2]], dtype=np.float64),
+}
+
+
+def point_response(image: np.ndarray) -> np.ndarray:
+    """Signed response of the isolated-point mask (8 in the centre, -1 around it)."""
+    return _correlate(_check_gray(image), POINT_MASK)
+
+
+def line_response(image: np.ndarray, direction: str = "vertical") -> np.ndarray:
+    """Signed response of a 3x3 line mask: one-pixel-wide lines in one direction.
+
+    *Hand-worked:* a bright vertical line (value 10 on 0) under the vertical mask
+    gives 3 x 2 x 10 = 60 on the line and -3 x 10 = -30 beside it.
+    """
+    if direction not in LINE_MASKS:
+        raise ValueError(f"direction must be one of {tuple(LINE_MASKS)}")
+    return _correlate(_check_gray(image), LINE_MASKS[direction])
+
+
+def line_edge_map(image: np.ndarray, direction: str = "vertical") -> np.ndarray:
+    """``|line response|`` scaled to ``uint8`` 0-255 like the other edge maps."""
+    return _normalise_response(line_response(image, direction))
+
+
+def link_edges(mask: np.ndarray, max_gap: int) -> np.ndarray:
+    """Edge linking along rows: fill background runs of at most ``max_gap`` pixels.
+
+    Regional linking for horizontal structures: in every row, two edge pixels
+    with ``max_gap`` or fewer background pixels between them are joined.  Runs that
+    touch the image border have an edge pixel on one side only and stay empty.
+    *Hand-worked:* with ``max_gap = 2`` the row ``1 0 0 1 0 0 0 1`` becomes
+    ``1 1 1 1 0 0 0 1``.  Output is 0/255.
+    """
+    edges = np.asarray(mask) > 0
+    if edges.ndim != 2 or max_gap < 0:
+        raise ValueError("expected a 2-D mask and max_gap >= 0")
+    width = edges.shape[1]
+    position = np.arange(width)
+    left = np.maximum.accumulate(np.where(edges, position, -1), axis=1)
+    right = np.minimum.accumulate(
+        np.where(edges, position, width)[:, ::-1], axis=1
+    )[:, ::-1]
+    inside = (left >= 0) & (right < width)
+    linked = edges | (inside & (right - left - 1 <= max_gap))
+    return linked.astype(np.uint8) * 255
+
+
 def global_threshold(image: np.ndarray, threshold: int = 127) -> np.ndarray:
     """Binary global threshold: pixels strictly greater than T become 255."""
     image = _check_gray(image)
