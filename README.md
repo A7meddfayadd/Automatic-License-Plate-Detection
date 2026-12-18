@@ -217,6 +217,6 @@ Pipelines A, B and C came with the team's Week-12 package.
 
 ## Use of AI tools
 
-An AI coding assistant (Claude) helped to write code, run experiments and draft text,
-most of all in the Week-13 integration (final pipeline, its studies, report and
-slides). Details are in the report. Each member explains their own part.
+An AI coding assistant (Claude) was used as a help with code, experiments and drafting
+text, including the Week-13 integration, report and slides. Details are in the report.
+Each member explains their own part.
