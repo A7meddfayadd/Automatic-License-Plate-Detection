@@ -213,7 +213,7 @@ From the roles above, the commit history and the experiment log.
 | Malak | `segmentation.py`, `segmentation_study.py`, tests | detector and threshold studies |
 | Habiba Medhat | `morphology.py`, `morphology_study.py`, `failure_analysis.py`, first demo | structuring elements, failure causes |
 
-Pipelines A, B and C came with the team's Week-12 package.
+Pipelines A, B and C were delivered by Ahmed Fayad in the Week-12 package.
 
 ## Use of AI tools
 

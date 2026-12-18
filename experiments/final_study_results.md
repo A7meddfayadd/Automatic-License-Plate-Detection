@@ -1,6 +1,6 @@
 # Week 13 - final pipeline: tuning and ablations (development split)
 
-Generated: 2026-12-18T17:01:22+02:00  
+Generated: 2026-12-19T01:08:45+02:00  
 Development scenes: 209; test split not read.  
 Command: `python -m src.final_study`  
 Metric: IoU of the single returned box against the best reference box.  
@@ -46,6 +46,8 @@ Metric: IoU of the single returned box against the best reference box.
 | Which spatial filter? | mean 3x3 | 0.3801 | -0.0218 | 0.3726 | 0.431 |
 | Which edge detector? | Sobel magnitude | 0.1846 | -0.2173 | 0.1872 | 0.167 |
 | Which edge detector? | Prewitt magnitude | 0.1846 | -0.2173 | 0.1883 | 0.167 |
+| Which edge detector? | Roberts magnitude | 0.2091 | -0.1928 | 0.1705 | 0.187 |
+| Which edge detector? | Laplacian | 0.1326 | -0.2693 | 0.0038 | 0.124 |
 | Which edge detector? | LoG | 0.1382 | -0.2637 | 0.0519 | 0.124 |
 | Which edge detector? | vertical line mask | 0.4185 | +0.0166 | 0.1814 | 0.507 |
 | Does morphology help? | no morphology | 0.0501 | -0.3518 | 0.0427 | 0.024 |

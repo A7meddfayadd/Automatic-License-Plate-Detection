@@ -40,3 +40,5 @@ code { font: 8pt Consolas, "Courier New", monospace; overflow-wrap: anywhere; }
 .eq { text-align: center; text-indent: 0; margin: 3pt 0 5pt; font-style: italic; }
 .refs { font-size: 8pt; line-height: 1.12; }
 .refs p { padding-left: 5mm; text-indent: -5mm; margin-bottom: 2pt; text-align: left; }
+.tight table { font-size: 7pt; }
+.tight th, .tight td { padding: 1.3pt 1.2pt; white-space: nowrap; }

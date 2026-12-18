@@ -54,7 +54,11 @@ CONDITIONS = (
     ("salt_pepper", 0.02),
     ("salt_pepper", 0.05),
     ("salt_pepper", 0.10),
+    ("speckle", 0.10),
+    ("speckle", 0.20),
+    ("poisson", 1.0),
 )
+NOISE_CODES = {"gaussian": "G", "salt_pepper": "SP", "speckle": "SK", "poisson": "P"}
 SPATIAL = {
     "mean 3x3": lambda img: restoration.mean_filter(img, 3),
     "gaussian 3x3": lambda img: enhancement.gaussian_filter(img, 3),
@@ -70,8 +74,10 @@ BUTTERWORTH_ORDER = 2
 
 
 def condition_label(noise: str, level: float) -> str:
-    """Short text such as ``gaussian 20`` or ``salt-pepper 5%``."""
-    return f"gaussian {level:g}" if noise == "gaussian" else f"salt-pepper {level:.0%}"
+    """Short text such as ``gaussian 20``, ``salt-pepper 5%`` or ``speckle 0.1``."""
+    if noise == "salt_pepper":
+        return f"salt-pepper {level:.0%}"
+    return f"{noise} {level:g}"
 
 
 def frequency_name(kind: str, cutoff: float) -> str:
@@ -155,8 +161,8 @@ def write_experiment_log(rows: list[dict]) -> None:
         if row["filter"] == "none":
             continue
         slug = row["filter"].upper().replace(" LPF ", "-").replace(" ", "-")
-        noise = "G" if row["noise"] == "gaussian" else "SP"
-        level = row["level"] if noise == "G" else row["level"] * 100
+        noise = NOISE_CODES[row["noise"]]
+        level = row["level"] * (100 if noise in ("SP", "SK") else 1)
         log_rows.append({
             "run_id": f"{RUN_PREFIX}{noise}{level:02.0f}-{slug}",
             "date": date,
