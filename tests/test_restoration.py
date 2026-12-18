@@ -1,3 +1,5 @@
+import unittest
+
 import numpy as np
 from src.restoration import (
     mean_filter,
@@ -71,7 +73,8 @@ def test_dft_roundtrip():
 def test_lowpass_filters_and_d0_study():
     rng = np.random.default_rng(0)
     clean = rng.integers(50, 200, size=(32, 32), dtype=np.uint8)
-    noisy = np.clip(clean.astype(np.int16) + rng.normal(0, 15, size=(32, 32)), 0, 255).astype(np.uint8)
+    noise = rng.normal(0, 15, size=(32, 32))
+    noisy = np.clip(clean.astype(np.int16) + noise, 0, 255).astype(np.uint8)
 
     for ftype in ["ideal", "butterworth", "gaussian"]:
         filtered = apply_frequency_filter(noisy, filter_type=ftype, d0=10.0, order=2)
@@ -86,3 +89,9 @@ def test_lowpass_filters_and_d0_study():
     assert len(study) == 3
     for row in study:
         assert "mse" in row and "psnr" in row
+
+
+def load_tests(loader, tests, pattern):
+    """Let ``python -m unittest`` run the plain test functions of this file."""
+    functions = [value for name, value in globals().items() if name.startswith("test_")]
+    return unittest.TestSuite(unittest.FunctionTestCase(f) for f in functions)

@@ -10,9 +10,9 @@ and then through each pipeline.  Only the enhancement variant changes between
 runs (one factor at a time); the pipelines keep their configured settings.
 
 Pipelines: the two Week-10 baselines from ``src.pipeline`` with the settings in
-``configs/baselines.yaml``, plus ``pipeline_a`` / ``pipeline_b`` /
-``pipeline_c`` as soon as they exist in ``src.pipeline`` (re-run this command
-then; nothing else changes).  The test split is never read.
+``configs/baselines.yaml``, the Week-11 proxy of Pipeline A, ``pipeline_a`` /
+``pipeline_b`` / ``pipeline_c`` and the final pipeline with ``configs/final.yaml``.
+Each is scored on its first box.  The test split is never read.
 
 Outputs (all under ``experiments/``):
     * ``enhancement_ablation_dev.csv``      one row per pipeline x condition x variant
@@ -27,7 +27,9 @@ from __future__ import annotations
 import argparse
 import csv
 import time
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Callable
 
@@ -40,7 +42,9 @@ import yaml
 
 import cv2
 
-from . import data, enhancement, enhancement_study, metrics, morphology_study, pipeline
+from . import (
+    data, enhancement, enhancement_study, metrics, morphology_study, pipeline, run_pipeline,
+)
 
 SEED = 42
 HIT_IOU = 0.5
@@ -148,6 +152,7 @@ def load_targets(config_path: Path = CONFIG_PATH) -> list[tuple[str, Callable, d
         runner = getattr(pipeline, name, None)
         if callable(runner):
             targets.append((name, runner, {}))
+    targets.append(("final", pipeline.pipeline_final, run_pipeline.load_settings()))
     return targets
 
 
@@ -184,9 +189,31 @@ def score_image(
     return best_iou
 
 
+def ablate_scene(task: tuple[int, data.Sample], targets: list[tuple[str, Callable, dict]],
+                 variants: tuple[str, ...]) -> tuple[dict, dict]:
+    """IoU per (pipeline, condition, variant) and enhancement time on one scene."""
+    index, sample = task
+    clean = data.load_image(sample.image_path, color=False)
+    ious, seconds = {}, {}
+    for label, noise, level in CONDITIONS:
+        if noise is None:
+            source = clean
+        else:
+            source = data.degrade_image(clean, noise, level, seed=SEED + index)
+        for variant in variants:
+            begin = time.perf_counter()
+            enhanced = VARIANTS[variant](source)
+            seconds[(label, variant)] = time.perf_counter() - begin
+            for name, runner, settings in targets:
+                ious[(name, label, variant)] = score_image(
+                    enhanced, sample.boxes, runner, settings)
+    return ious, seconds
+
+
 def run_ablation(
     samples: list[data.Sample],
     targets: list[tuple[str, Callable, dict]],
+    workers: int = 1,
 ) -> list[dict]:
     """Score every pipeline x condition x variant on every scene.
 
@@ -195,25 +222,15 @@ def run_ablation(
     """
     ious: dict[tuple, list[float]] = {}
     enhance_s: dict[tuple, list[float]] = {}
-    for index, sample in enumerate(samples):
-        clean = data.load_image(sample.image_path, color=False)
-        for label, noise, level in CONDITIONS:
-            if noise is None:
-                source = clean
-            else:
-                source = data.degrade_image(clean, noise, level, seed=SEED + index)
-            for variant, enhance in VARIANTS.items():
-                begin = time.perf_counter()
-                enhanced = enhance(source)
-                enhance_s.setdefault((label, variant), []).append(
-                    time.perf_counter() - begin
-                )
-                for name, runner, settings in targets:
-                    ious.setdefault((name, label, variant), []).append(
-                        score_image(enhanced, sample.boxes, runner, settings)
-                    )
-        if (index + 1) % 50 == 0:
-            print(f"  {index + 1}/{len(samples)} scenes done")
+    work = partial(ablate_scene, targets=targets, variants=tuple(VARIANTS))
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        for count, (scores, seconds) in enumerate(pool.map(work, enumerate(samples)), 1):
+            for key, value in scores.items():
+                ious.setdefault(key, []).append(value)
+            for key, value in seconds.items():
+                enhance_s.setdefault(key, []).append(value)
+            if count % 50 == 0:
+                print(f"  {count}/{len(samples)} scenes done", flush=True)
 
     rows = []
     for (name, label, variant), values in ious.items():
@@ -297,13 +314,18 @@ def write_experiment_log(rows: list[dict]) -> None:
 
 
 def plot_ablation(rows: list[dict], path: Path) -> None:
-    """Grouped bars: mean IoU per variant, one group per condition, one panel per pipeline."""
+    """Grouped bars: mean IoU per variant and condition, one panel per pipeline."""
     names = list(dict.fromkeys(row["pipeline"] for row in rows))
     labels = [label for label, _, _ in CONDITIONS]
     variants = list(VARIANTS)
     width = 0.8 / len(variants)
-    fig, axes = plt.subplots(1, len(names), figsize=(6.5 * len(names), 4.2), squeeze=False)
-    for axis, name in zip(axes[0], names):
+    columns = min(3, len(names))
+    count = -(-len(names) // columns)
+    fig, axes = plt.subplots(count, columns, figsize=(6.5 * columns, 3.6 * count + 0.6),
+                             squeeze=False)
+    for axis in axes.ravel()[len(names):]:
+        axis.axis("off")
+    for axis, name in zip(axes.ravel(), names):
         lookup = {(r["condition"], r["variant"]): r["mean_iou"]
                   for r in rows if r["pipeline"] == name}
         for offset, variant in enumerate(variants):
@@ -316,8 +338,8 @@ def plot_ablation(rows: list[dict], path: Path) -> None:
         axis.grid(axis="y", alpha=0.3)
     handles, names_legend = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, names_legend, loc="lower center", ncol=len(variants), fontsize=9)
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
-    fig.savefig(path, dpi=120)
+    fig.tight_layout(rect=(0, 0.2 / count * 0.35, 1, 1))
+    fig.savefig(path, dpi=100)
     plt.close(fig)
 
 
@@ -425,13 +447,11 @@ def write_results_md(rows: list[dict], n_scenes: int) -> None:
         "- The Week-10 baselines threshold raw intensity and keep the largest "
         "component, so they mostly select road, sky or car body; their IoU stays "
         "near 0.05 and is a weak test of enhancement.",
-        "- `proxy_a` is a gradient pipeline built from merged modules only: "
-        "|Sobel gx| -> Otsu -> morphology (`src.morphology`, configuration from "
-        "`src.morphology_study`). It has no smoothing of its own, so the variant "
-        "'none' is Pipeline A without enhancement. It stands in for Pipeline A "
-        "until `src.pipeline.pipeline_a` exists; the same command then adds the "
-        "real pipeline here and to the log without other changes.",
-        "",
+        "- `proxy_a` is the Week-11 stand-in for Pipeline A: |Sobel gx| -> Otsu -> "
+        "morphology, no smoothing of its own.",
+        "- Pipelines A, B and C return several boxes; here, as everywhere, the first "
+        "one is scored. Pipelines B, C and `final` contain a Gaussian 3x3 filter, so a "
+        "variant is applied in addition to it.",
         "- Sharpening uses the default strengths: Laplacian `g = f - lap(f)`, gradient "
         "`g = f + 0.25 |grad f|`.",
         "",
@@ -446,7 +466,8 @@ def write_results_md(rows: list[dict], n_scenes: int) -> None:
 def main(argv: list[str] | None = None) -> int:
     """Run the with/without-enhancement ablation on the dev split and write outputs."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.parse_args(argv)
+    parser.add_argument("--workers", type=int, default=6, help="parallel processes")
+    args = parser.parse_args(argv)
 
     samples = data.discover_samples()
     split = data.ensure_split(samples, seed=SEED)
@@ -455,7 +476,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Pipelines: {', '.join(name for name, _, _ in targets)}")
     print(f"Running enhancement ablation on {len(dev)} development scenes ...")
     begin = time.perf_counter()
-    rows = run_ablation(dev, targets)
+    rows = run_ablation(dev, targets, args.workers)
     print(f"Ablation finished in {time.perf_counter() - begin:.0f} s")
 
     FIGURE.parent.mkdir(parents=True, exist_ok=True)

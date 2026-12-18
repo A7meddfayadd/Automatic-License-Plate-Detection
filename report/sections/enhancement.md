@@ -148,11 +148,11 @@ development scene (clean, Gaussian sigma 20, salt-and-pepper 5 %, seed 42 +
 scene index) was passed through one enhancement variant and then through each
 localization pipeline; only the variant changes inside a column. Besides the two
 Week-10 baselines, which threshold raw intensity, a *proxy Pipeline A* built
-only from merged modules is used until the real Pipeline A is integrated:
+only from merged modules is used, as in Week 11:
 |Sobel gx| -> Otsu threshold -> morphology (closing 15 x 3, opening 3 x 3,
 plate-shaped boxes, from the morphology study). The proxy has no smoothing of
-its own, so the variant "none" is Pipeline A without enhancement. The 81 runs
-are logged as `W11-ENH-ABL-*`.
+its own, so the variant "none" is Pipeline A without enhancement. The runs on
+all seven pipelines are logged as `W11-ENH-ABL-*` (189 rows).
 
 **Table E4.** Mean plate IoU on the development split (hit rate at IoU >= 0.5
 in brackets) for the proxy Pipeline A.
@@ -216,9 +216,38 @@ the gaps between them. Neither helps localization:
 after each sharpening variant; the |gx| panels share one scale, and so do the
 histograms.*
 
-## Decision for Pipeline A
+**The same ablation on the real pipelines.** After integration the command was
+repeated on Pipelines A, B and C and on the final pipeline (Table E5).
 
-Pipeline A smooths with **Gaussian 3 x 3** before the Sobel gradient, because
+**Table E5.** Mean plate IoU of the first box on the development split.
+
+| Pipeline | Enhancement | Clean | Gaussian sigma 20 | Salt-and-pepper 5 % |
+|---|---|---:|---:|---:|
+| A | none | 0.091 | 0.079 | 0.000 |
+| A | Gaussian 3x3 | 0.071 | 0.067 | 0.011 |
+| A | median 3x3 | 0.071 | 0.088 | 0.076 |
+| B | none | 0.220 | 0.206 | 0.010 |
+| B | median 3x3 | 0.214 | 0.189 | 0.210 |
+| B | histogram equalization | 0.168 | 0.111 | 0.032 |
+| final | none | 0.402 | 0.358 | 0.373 |
+| final | Gaussian 3x3 | 0.377 | 0.355 | 0.138 |
+| final | contrast stretch | 0.405 | 0.349 | 0.373 |
+| final | histogram equalization | 0.342 | 0.287 | 0.302 |
+| final | Laplacian sharpening | 0.369 | 0.105 | 0.333 |
+
+Two findings of the proxy hold everywhere: only the median repairs
+salt-and-pepper noise (Pipeline B 0.010 -> 0.210), and histogram equalization
+always costs IoU. One does not: Gaussian smoothing helped the proxy on clean
+images but lowers Pipeline A, which uses the Sobel magnitude and returns its
+largest candidate. Pipelines B, C and the final one already contain a Gaussian
+3 x 3 filter, so a second smoothing only removes detail. The final pipeline
+checks for impulses and applies the median only when it finds them, which is
+why its score without extra enhancement stays at 0.373 under salt-and-pepper
+noise.
+
+## Decision
+
+The gradient pipeline smooths with **Gaussian 3 x 3** before the Sobel gradient, because
 the noise in the raw photos is Gaussian-like (Week-10 residual sigma about
 13.6) and it gives the highest IoU on clean and Gaussian-noise images (Table
 E4); **median 3 x 3** replaces it when impulse noise is expected. No point
@@ -239,13 +268,11 @@ Gaussian 3 x 3 output (`uint8` 0-255), and their Sobel magnitudes (float).*
 
 PSNR measures closeness to the clean image, not whether the plate is found,
 and the "clean" photos already contain their own noise; the ablation (E-3)
-therefore uses IoU. Its gradient pipeline is a proxy built from merged modules
-with a stand-in edge mask, not the final Pipeline A: absolute IoU values will
-change when the segmentation stage is integrated, and the ablation is re-run
-with the same command (`python -m src.enhancement_ablation`), which picks up
-`src.pipeline.pipeline_a` automatically. A single best filter per noise type is
-chosen; an adaptive choice (detecting impulse noise and switching to the
-median) is not implemented. Sharpening was tested at one strength per method
+therefore uses IoU. On the real Pipeline A the recommended Gaussian filter does
+not raise IoU (Table E5), so the recommendation holds for pipelines based on
+`|gx|`, not in general. The impulse check that switches to the median uses one
+fixed limit (0.3 % of the pixels), set from the development images and not
+tuned further. Sharpening was tested at one strength per method
 (Laplacian 1.0, gradient 0.25); weaker settings were not tuned.
 
 *Use of AI tools: an AI coding assistant (Claude) helped draft parts of the
