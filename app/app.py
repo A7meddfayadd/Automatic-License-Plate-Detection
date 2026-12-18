@@ -12,6 +12,7 @@ one scene the pipeline gets right and two it gets wrong (development split).
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -67,4 +68,5 @@ def build_demo():
 
 
 if __name__ == "__main__":
-    build_demo().launch(share="google.colab" in sys.modules)
+    # Colab sets this variable; its localhost is not reachable, so ask for a link.
+    build_demo().launch(share="COLAB_RELEASE_TAG" in os.environ)

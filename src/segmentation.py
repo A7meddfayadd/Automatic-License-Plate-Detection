@@ -101,11 +101,18 @@ def laplacian_response(image: np.ndarray) -> np.ndarray:
 
 
 def gaussian_kernel(size: int = 5, sigma: float = 1.0) -> np.ndarray:
-    """Create a normalized square 2-D Gaussian kernel."""
-    if size < 1 or size % 2 == 0:
+    """Create a normalized square 2-D Gaussian kernel.
+
+    ``size`` must be a positive odd integer (Python or NumPy; floats such as
+    ``3.0`` and ``bool`` are rejected) and ``sigma`` a finite positive number
+    (NaN, infinity and ``bool`` are rejected).  Invalid values raise
+    ``ValueError``.
+    """
+    if (isinstance(size, bool) or not isinstance(size, (int, np.integer))
+            or size < 1 or size % 2 == 0):
         raise ValueError("size must be a positive odd integer")
-    if sigma <= 0:
-        raise ValueError("sigma must be positive")
+    if isinstance(sigma, bool) or not np.isfinite(sigma) or sigma <= 0:
+        raise ValueError("sigma must be a finite positive number")
     axis = np.arange(size, dtype=np.float64) - size // 2
     xx, yy = np.meshgrid(axis, axis)
     kernel = np.exp(-(xx * xx + yy * yy) / (2.0 * sigma * sigma))

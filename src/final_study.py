@@ -79,6 +79,8 @@ ABLATIONS = (
     ("Which spatial filter?", "mean 3x3", {"smoothing": "mean", "smooth_size": 3}),
     ("Which edge detector?", "Sobel magnitude", {"edge": "sobel"}),
     ("Which edge detector?", "Prewitt magnitude", {"edge": "prewitt"}),
+    ("Which edge detector?", "Roberts magnitude", {"edge": "roberts"}),
+    ("Which edge detector?", "Laplacian", {"edge": "laplacian"}),
     ("Which edge detector?", "LoG", {"edge": "log"}),
     ("Which edge detector?", "vertical line mask", {"edge": "line"}),
     ("Does morphology help?", "no morphology", {"grouping": "none"}),
