@@ -1,3 +1,11 @@
+"""Frequency-domain filtering with NumPy: centred DFT, low-pass filters, cutoff study.
+
+The spectrum is shifted so that the zero frequency is at ``(rows // 2, cols // 2)``;
+D(u, v) is the distance from that point, in frequency samples.
+"""
+
+from __future__ import annotations
+
 import numpy as np
 
 
@@ -36,7 +44,9 @@ def ideal_lowpass_filter(shape: tuple[int, int], d0: float) -> np.ndarray:
     return (dist <= d0).astype(np.float64)
 
 
-def butterworth_lowpass_filter(shape: tuple[int, int], d0: float, order: int = 2) -> np.ndarray:
+def butterworth_lowpass_filter(
+    shape: tuple[int, int], d0: float, order: int = 2
+) -> np.ndarray:
     """Butterworth low-pass transfer function H(u, v) = 1 / (1 + (D(u,v)/D0)^(2*n))."""
     if d0 <= 0:
         raise ValueError("Cutoff frequency d0 must be positive.")
@@ -74,7 +84,10 @@ def apply_frequency_filter(
     elif kind == "gaussian":
         h = gaussian_lowpass_filter(arr.shape, d0)
     else:
-        raise ValueError(f"Unsupported filter_type '{filter_type}'. Use 'ideal', 'butterworth', or 'gaussian'.")
+        raise ValueError(
+            f"Unsupported filter_type '{filter_type}'. "
+            "Use 'ideal', 'butterworth', or 'gaussian'."
+        )
 
     filtered_spectrum = spectrum * h
     return inverse_centered_dft_2d(filtered_spectrum, output_dtype=image.dtype)
@@ -88,7 +101,7 @@ def cutoff_study(
     order: int = 2,
 ) -> list[dict]:
     """Run D0 study across 3 cutoff values and return MSE and PSNR metrics."""
-    from src.restoration import compute_mse, compute_psnr
+    from .restoration import compute_mse, compute_psnr
 
     results = []
     for d0 in d0_values:
