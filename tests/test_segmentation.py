@@ -244,5 +244,293 @@ class SobelXEdgeMap(unittest.TestCase):
             seg.global_threshold(edges, 127), self._step_columns())
 
 
+def _kernel_3x3_sigma1() -> tuple[float, float, float]:
+    """Hand-derived 3x3, sigma=1 Gaussian weights as (centre, edge, corner).
+
+    Unnormalised weights are exp(-d^2 / 2): centre 1, edge e^-0.5, corner e^-1.
+    The kernel sums 1 + 4 e^-0.5 + 4 e^-1, which normalises them.
+    """
+    edge, corner = np.exp(-0.5), np.exp(-1.0)
+    total = 1.0 + 4.0 * edge + 4.0 * corner
+    return 1.0 / total, edge / total, corner / total
+
+
+class GaussianKernel(unittest.TestCase):
+    SIZES_SIGMAS = [(3, 0.8), (3, 1.0), (5, 1.0), (5, 2.0), (7, 1.5), (9, 3.0)]
+
+    def test_shape_and_dtype(self):
+        for size in (1, 3, 5, 7):
+            kernel = seg.gaussian_kernel(size, 1.0)
+            self.assertEqual(kernel.shape, (size, size))
+            self.assertEqual(kernel.dtype, np.float64)
+
+    def test_default_arguments_are_5x5_sigma_1(self):
+        np.testing.assert_array_equal(
+            seg.gaussian_kernel(), seg.gaussian_kernel(5, 1.0))
+
+    def test_sums_to_one(self):
+        for size, sigma in self.SIZES_SIGMAS:
+            self.assertAlmostEqual(
+                float(seg.gaussian_kernel(size, sigma).sum()), 1.0, places=12)
+
+    def test_size_one_is_identity(self):
+        np.testing.assert_array_equal(seg.gaussian_kernel(1, 2.5), [[1.0]])
+
+    def test_symmetric(self):
+        kernel = seg.gaussian_kernel(7, 1.5)
+        np.testing.assert_allclose(kernel, kernel.T, atol=1e-15)
+        np.testing.assert_allclose(kernel, kernel[::-1, ::-1], atol=1e-15)
+
+    def test_peak_at_centre_and_decreases_with_distance(self):
+        kernel = seg.gaussian_kernel(7, 1.5)
+        centre = 3
+        self.assertEqual(np.unravel_index(kernel.argmax(), kernel.shape),
+                         (centre, centre))
+        # Along the middle row and column, weights fall away from the centre.
+        for profile in (kernel[centre, centre:], kernel[centre:, centre]):
+            self.assertTrue(np.all(np.diff(profile) < 0))
+
+    def test_hand_worked_3x3_sigma_1(self):
+        centre, edge, corner = _kernel_3x3_sigma1()
+        expected = np.array([[corner, edge, corner],
+                             [edge, centre, edge],
+                             [corner, edge, corner]])
+        np.testing.assert_allclose(
+            seg.gaussian_kernel(3, 1.0), expected, rtol=0, atol=1e-15)
+        # Literal values to six places, so the derivation above is checked too.
+        np.testing.assert_allclose(
+            seg.gaussian_kernel(3, 1.0),
+            [[0.075114, 0.123841, 0.075114],
+             [0.123841, 0.204180, 0.123841],
+             [0.075114, 0.123841, 0.075114]], atol=5e-7)
+
+    def test_separable(self):
+        kernel = seg.gaussian_kernel(7, 1.5)
+        profile = kernel[3, :] / np.sqrt(kernel[3, 3])
+        np.testing.assert_allclose(kernel, np.outer(profile, profile), atol=1e-15)
+
+    def test_sigma_controls_width(self):
+        narrow = seg.gaussian_kernel(7, 0.5)
+        wide = seg.gaussian_kernel(7, 3.0)
+        self.assertGreater(narrow[3, 3], wide[3, 3])
+        self.assertGreater(narrow[3, 3], 0.6)          # nearly a delta
+        self.assertLess(wide[3, 3], 0.05)              # nearly flat
+        self.assertLess(narrow[0, 0], wide[0, 0])
+
+    def test_matches_opencv(self):
+        for size, sigma in self.SIZES_SIGMAS:
+            column = cv2.getGaussianKernel(size, sigma, cv2.CV_64F)
+            np.testing.assert_allclose(
+                seg.gaussian_kernel(size, sigma), column @ column.T,
+                rtol=0, atol=1e-12, err_msg=f"size={size} sigma={sigma}")
+
+    def test_invalid_arguments(self):
+        for size in (0, -1, 2, 4):
+            with self.assertRaises(ValueError, msg=f"size={size}"):
+                seg.gaussian_kernel(size, 1.0)
+        for sigma in (0.0, -1.0):
+            with self.assertRaises(ValueError, msg=f"sigma={sigma}"):
+                seg.gaussian_kernel(3, sigma)
+
+    def test_rejects_float_size(self):
+        for size in (3.0, 5.0, np.float64(3)):
+            with self.assertRaises(ValueError, msg=f"size={size!r}"):
+                seg.gaussian_kernel(size, 1.0)
+
+    def test_rejects_bool_size(self):
+        for size in (True, False):
+            with self.assertRaises(ValueError, msg=f"size={size!r}"):
+                seg.gaussian_kernel(size, 1.0)
+
+    def test_accepts_numpy_integer_size(self):
+        for size in (np.int64(3), np.int32(5)):
+            np.testing.assert_array_equal(
+                seg.gaussian_kernel(size, 1.0), seg.gaussian_kernel(int(size), 1.0))
+
+    def test_rejects_non_finite_sigma(self):
+        # A non-numeric sigma (str, None) raises TypeError from np.isfinite,
+        # which is the right exception for a wrong type and is left as is.
+        for sigma in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(ValueError, msg=f"sigma={sigma}"):
+                seg.gaussian_kernel(3, sigma)
+
+    def test_rejects_bool_sigma(self):
+        with self.assertRaises(ValueError):
+            seg.gaussian_kernel(3, True)
+
+    def test_accepts_numeric_sigma_types(self):
+        expected = seg.gaussian_kernel(3, 1.0)
+        for sigma in (1, np.float32(1.0), np.float64(1.0)):
+            np.testing.assert_array_equal(seg.gaussian_kernel(3, sigma), expected)
+
+
+class GaussianSmooth(unittest.TestCase):
+    def setUp(self):
+        rng = np.random.default_rng(281)
+        self.noisy = rng.integers(0, 256, size=(23, 31), dtype=np.uint8)
+
+    def test_shape_and_dtype(self):
+        for shape in ((9, 9), (23, 31), (31, 23)):
+            image = np.zeros(shape, dtype=np.uint8)
+            out = seg.gaussian_smooth(image, 5, 1.0)
+            self.assertEqual(out.shape, shape)
+            self.assertEqual(out.dtype, np.float64)
+
+    def test_output_is_not_rounded(self):
+        # Unrounded float output is what lets LoG differentiate without
+        # quantisation error, so a fractional result must be preserved.
+        image = np.zeros((9, 9), dtype=np.uint8)
+        image[4, 4] = 255
+        out = seg.gaussian_smooth(image, 3, 1.0)
+        self.assertNotEqual(out[4, 4], np.round(out[4, 4]))
+
+    def test_flat_image_unchanged_including_borders(self):
+        for level in (0, 77, 255):
+            image = np.full((8, 10), level, dtype=np.uint8)
+            np.testing.assert_allclose(
+                seg.gaussian_smooth(image, 5, 1.0), np.full((8, 10), float(level)),
+                rtol=0, atol=1e-12)
+
+    def test_input_not_modified(self):
+        image = self.noisy.copy()
+        seg.gaussian_smooth(image, 5, 1.0)
+        np.testing.assert_array_equal(image, self.noisy)
+        self.assertEqual(image.dtype, np.uint8)
+
+    def test_impulse_response_is_scaled_kernel(self):
+        image = np.zeros((11, 11), dtype=np.uint8)
+        image[5, 5] = 255
+        out = seg.gaussian_smooth(image, 5, 1.0)
+        expected = np.zeros((11, 11))
+        expected[3:8, 3:8] = 255.0 * seg.gaussian_kernel(5, 1.0)
+        np.testing.assert_allclose(out, expected, rtol=0, atol=1e-12)
+
+    def test_hand_worked_3x3_centre_and_reflect101_corner(self):
+        centre, edge, corner = _kernel_3x3_sigma1()
+        image = np.zeros((3, 3), dtype=np.uint8)
+        image[1, 1] = 255
+        out = seg.gaussian_smooth(image, 3, 1.0)
+        # Centre pixel: only the kernel centre meets the impulse.
+        self.assertAlmostEqual(out[1, 1], 255.0 * centre, places=10)
+        # Edge pixel (0, 1), reflect-101: rows -1 and 1 both read row 1, so the
+        # impulse is seen by the kernel's top and bottom edge weights.
+        self.assertAlmostEqual(out[0, 1], 255.0 * 2.0 * edge, places=10)
+        # Corner pixel (0, 0), reflect-101: rows -1 and 1 and columns -1 and 1
+        # all map onto index 1, so the impulse is seen by four kernel corners.
+        self.assertAlmostEqual(out[0, 0], 255.0 * 4.0 * corner, places=10)
+
+    def test_border_reflect101_on_horizontal_ramp(self):
+        centre, edge, corner = _kernel_3x3_sigma1()
+        ramp = np.tile(np.arange(0, 50, 10, dtype=np.uint8), (5, 1))  # 0,10,..,40
+        out = seg.gaussian_smooth(ramp, 3, 1.0)
+        # Left border, reflect-101: column -1 reads column 1 (value 10).
+        # Each kernel column sums to (2*corner + edge) on the sides and
+        # (2*edge + centre) in the middle, so out = 10*side + 0*mid + 10*side.
+        side = 2.0 * corner + edge
+        np.testing.assert_allclose(out[:, 0], 20.0 * side, atol=1e-10)
+        # Right border: column 5 reads column 3 (30) and column 4 is 40.
+        np.testing.assert_allclose(
+            out[:, -1], 30.0 * side + 40.0 * (2 * edge + centre) + 30.0 * side,
+            atol=1e-10)
+
+    def test_linear_ramp_preserved_in_interior(self):
+        ramp = np.tile(np.arange(0, 100, 10, dtype=np.uint8), (7, 1))
+        out = seg.gaussian_smooth(ramp, 5, 1.0)
+        # A symmetric kernel reproduces a linear ramp away from the border.
+        np.testing.assert_allclose(out[:, 2:-2], ramp[:, 2:-2], atol=1e-10)
+
+    def test_smoothing_reduces_variance(self):
+        out = seg.gaussian_smooth(self.noisy, 5, 1.0)
+        self.assertLess(out.var(), 0.5 * self.noisy.astype(np.float64).var())
+
+    def test_output_stays_within_input_range(self):
+        out = seg.gaussian_smooth(self.noisy, 5, 1.0)
+        self.assertGreaterEqual(out.min(), float(self.noisy.min()) - 1e-9)
+        self.assertLessEqual(out.max(), float(self.noisy.max()) + 1e-9)
+
+    def test_step_edge_becomes_monotone_ramp(self):
+        image = np.zeros((7, 21), dtype=np.uint8)
+        image[:, 10:] = 200
+        out = seg.gaussian_smooth(image, 7, 2.0)
+        row = out[3]
+        self.assertTrue(np.all(np.diff(row) >= -1e-12))
+        self.assertGreater(row[9], 0.0)          # blur leaks across the edge
+        self.assertLess(row[10], 200.0)
+        self.assertAlmostEqual(row[0], 0.0, places=6)
+        self.assertAlmostEqual(row[-1], 200.0, places=6)
+
+    def test_matches_opencv_on_float64(self):
+        # float64 input avoids OpenCV's 8-bit rounding, so agreement is ~1e-13.
+        as_float = self.noisy.astype(np.float64)
+        for size, sigma in ((3, 0.8), (3, 1.0), (5, 1.0), (7, 2.0), (9, 3.0)):
+            expected = cv2.GaussianBlur(as_float, (size, size), sigma,
+                                        borderType=cv2.BORDER_REFLECT_101)
+            np.testing.assert_allclose(
+                seg.gaussian_smooth(self.noisy, size, sigma), expected,
+                rtol=0, atol=1e-9, err_msg=f"size={size} sigma={sigma}")
+
+    def test_close_to_opencv_uint8_but_not_equal(self):
+        # OpenCV rounds uint8 results to integers (fixed-point arithmetic);
+        # this module keeps float64, so the two differ by rounding only:
+        # about 1.2 gray levels at most on random noise.  Do not tighten this
+        # bound to compare against the uint8 OpenCV path.
+        for size, sigma in ((3, 1.0), (5, 1.0), (7, 2.0)):
+            expected = cv2.GaussianBlur(self.noisy, (size, size), sigma,
+                                        borderType=cv2.BORDER_REFLECT_101)
+            out = seg.gaussian_smooth(self.noisy, size, sigma)
+            self.assertLess(np.abs(out - expected.astype(np.float64)).max(), 1.5)
+        self.assertFalse(np.array_equal(
+            out, cv2.GaussianBlur(self.noisy, (7, 7), 2.0,
+                                  borderType=cv2.BORDER_REFLECT_101)))
+
+    def test_tiny_images(self):
+        one = np.array([[200]], dtype=np.uint8)
+        np.testing.assert_allclose(seg.gaussian_smooth(one, 5, 1.0), [[200.0]],
+                                   atol=1e-12)
+        for shape in ((2, 2), (1, 9), (9, 1), (3, 3)):
+            image = np.full(shape, 90, dtype=np.uint8)
+            out = seg.gaussian_smooth(image, 5, 1.0)
+            self.assertEqual(out.shape, shape)
+            np.testing.assert_allclose(out, np.full(shape, 90.0), atol=1e-12)
+        varied = np.array([[0, 255], [255, 0]], dtype=np.uint8)
+        out = seg.gaussian_smooth(varied, 5, 1.0)
+        self.assertEqual(out.shape, (2, 2))
+        self.assertTrue(np.all(np.isfinite(out)))
+        self.assertGreaterEqual(out.min(), -1e-9)
+        self.assertLessEqual(out.max(), 255.0 + 1e-9)
+
+    def test_tiny_3x3_matches_opencv_float64(self):
+        image = np.array([[10, 50, 90], [30, 200, 20], [255, 0, 60]], dtype=np.uint8)
+        expected = cv2.GaussianBlur(image.astype(np.float64), (3, 3), 1.0,
+                                    borderType=cv2.BORDER_REFLECT_101)
+        np.testing.assert_allclose(seg.gaussian_smooth(image, 3, 1.0), expected,
+                                   rtol=0, atol=1e-9)
+
+    def test_invalid_images_raise(self):
+        good = np.zeros((5, 5), dtype=np.uint8)
+        for bad in (good.astype(np.float64), good.astype(np.int64),
+                    np.zeros((5, 5, 3), dtype=np.uint8),
+                    np.zeros(5, dtype=np.uint8),
+                    np.zeros((0, 5), dtype=np.uint8)):
+            with self.assertRaises(ValueError, msg=f"{bad.dtype} {bad.shape}"):
+                seg.gaussian_smooth(bad, 3, 1.0)
+
+    def test_invalid_size_and_sigma_raise(self):
+        image = np.zeros((5, 5), dtype=np.uint8)
+        for size in (0, -1, 2, 4):
+            with self.assertRaises(ValueError, msg=f"size={size}"):
+                seg.gaussian_smooth(image, size, 1.0)
+        for sigma in (0.0, -1.0):
+            with self.assertRaises(ValueError, msg=f"sigma={sigma}"):
+                seg.gaussian_smooth(image, 3, sigma)
+
+    def test_rejects_float_size_and_nan_sigma(self):
+        image = np.zeros((5, 5), dtype=np.uint8)
+        with self.assertRaises(ValueError):
+            seg.gaussian_smooth(image, 3.0, 1.0)
+        with self.assertRaises(ValueError):
+            seg.gaussian_smooth(image, 3, float("nan"))
+
+
 if __name__ == "__main__":
     unittest.main()
