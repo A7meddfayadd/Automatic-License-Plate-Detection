@@ -1,5 +1,6 @@
 import csv
 import os
+import argparse
 import numpy as np
 from src.restoration import (
     mean_filter,
@@ -12,6 +13,7 @@ from src.restoration import (
     compute_psnr,
 )
 from src.frequency import apply_frequency_filter
+from src import data
 
 
 def add_gaussian_noise(image: np.ndarray, sigma: float, rng: np.random.Generator) -> np.ndarray:
@@ -92,10 +94,33 @@ def run_restoration_experiments(
 
 
 if __name__ == "__main__":
-    # Quick synthetic dev-set run so the script works standalone out of the box
-    rng = np.random.default_rng(123)
-    sample = np.zeros((128, 128), dtype=np.uint8)
-    sample[30:98, 20:108] = 180
-    sample[50:78, 40:88] = 40
-    results = run_restoration_experiments([("synthetic_plate_dev", sample)])
-    print(f"Logged {len(results)} experiment rows to experiments/restoration_results.csv")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="optional number of development images for a quick smoke run",
+    )
+    parser.add_argument(
+        "--output",
+        default="experiments/restoration_results.csv",
+        help="CSV output path",
+    )
+    args = parser.parse_args()
+
+    samples = data.discover_samples()
+    split = data.ensure_split(samples)
+    dev_samples = data.get_split_samples("dev", samples=samples, split=split)
+    if args.limit is not None:
+        if args.limit < 1:
+            parser.error("--limit must be positive")
+        dev_samples = dev_samples[:args.limit]
+    clean_images = [
+        (sample.name, data.load_image(sample.image_path, color=False))
+        for sample in dev_samples
+    ]
+    results = run_restoration_experiments(clean_images, output_csv=args.output)
+    print(
+        f"Logged {len(results)} development-set experiment rows for "
+        f"{len(clean_images)} images; test split not read."
+    )

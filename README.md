@@ -5,8 +5,9 @@
 Classical image-processing pipeline that locates the license plate in a photo
 of a car. Course project for **CSE281 Digital Image Processing**, Weeks 9-14.
 
-**Status:** Week 9 and Week 10 checkpoints complete. Pipeline A/B/C,
-experiments, test-set evaluation and demo follow in Weeks 11-14.
+**Status:** Week 12 pipeline implementation is available on the review branch.
+All three pipelines run on the development split. Week 13 tuning, ablations,
+the one-time held-out test evaluation, and the final report remain.
 
 ## Problem statement
 
@@ -128,10 +129,15 @@ data/get_dataset.py             extract and validate the dataset
 data/README.md                  source, licence, duplicate audit
 data/splits/dev_test.json       frozen duplicate-aware split
 notebooks/01_image_analysis.ipynb   executed Week-10 analysis
+notebooks/02_week12_pipelines.ipynb Colab-ready Week-12 pipeline run
 src/data.py                     loader, boxes, split, controlled degradation
 src/metrics.py                  MSE, PSNR, mask/box IoU, count error
 src/enhancement.py              histograms, point transforms, smoothing
-src/pipeline.py                 the two baselines
+src/restoration.py              spatial restoration filters
+src/frequency.py                DFT and frequency-domain filters
+src/segmentation.py             edge responses and thresholding
+src/morphology.py               morphology and plate candidates
+src/pipeline.py                 two baselines and Pipelines A/B/C
 src/evaluate.py                 dev evaluation, log, figure
 tests/test_data.py              controlled-degradation checks
 tests/test_enhancement.py       hand-worked and OpenCV-matched checks
@@ -143,8 +149,8 @@ report/                         report PDF and slides (Weeks 13-14)
 ```
 
 Weeks 11-12 add `restoration.py`, `frequency.py`, `segmentation.py`,
-`morphology.py`, `run_pipeline.py` and Pipelines A/B/C. `enhancement.py`
-already covers histograms, point transformations and smoothing.
+`morphology.py`, `run_restoration_experiments.py` and Pipelines A/B/C are now
+under the project package and have a single development-set run path.
 
 ## Setup and commands
 
@@ -156,6 +162,7 @@ pip install -r requirements.txt
 python data/get_dataset.py --archive /path/to/car-license-plate-DatasetNinja.tar
 python -m unittest discover -s tests -v
 python -m src.evaluate
+python run_restoration_experiments.py
 python -m nbconvert --to notebook --execute --inplace notebooks/01_image_analysis.ipynb
 ```
 
@@ -165,8 +172,10 @@ skip installing OpenCV if it is already present. Pinned versions are in
 `opencv-python-headless==4.10.0.84` (same `cv2` API, no GUI).
 
 Reproducibility: one seed (42), one frozen split file, and one command per
-result. `python -m src.evaluate` rewrites the baseline table, CSV, log rows and
-figure deterministically. The test split is read by no Week-9/10 command.
+result. `python -m src.evaluate` compares both baselines and Pipelines A/B/C
+on the development split under clean, Gaussian, and salt-and-pepper inputs.
+`python run_restoration_experiments.py` runs restoration on development images.
+Neither command reads test images.
 
 ## Team roles 
 
@@ -202,9 +211,11 @@ as required by the specification.
 - **Week 10 - done:** image analysis frozen, dev/test split with ground truth,
   metric functions tested by hand, both baselines measured, controlled
   degradation available.
-- **Weeks 11-12:** Pipelines A/B/C; NumPy implementations checked against
-  OpenCV; kernel/cutoff/threshold/structuring-element tuning; four ablations.
-- **Week 13:** single test-set evaluation, failure analysis of worst images,
-  frozen results, report draft.
+- **Weeks 11-12 - implementation checkpoint:** Pipelines A/B/C run end to
+  end; hand-worked and OpenCV-matched checks are in `tests/`; the frozen
+  development-set comparison and noise results are in `experiments/`.
+- **Week 13:** tune on development data, finish the four ablations, freeze the
+  selected pipeline, evaluate the baselines and final pipeline once on test,
+  inspect at least 20 worst test cases, and draft the report.
 - **Week 14:** tag `v1.0`, report PDF and slides in `report/`, live demo,
   individual defense.

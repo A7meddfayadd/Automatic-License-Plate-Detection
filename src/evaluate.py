@@ -86,13 +86,16 @@ def baseline_targets(config: dict) -> list[tuple[str, object, dict]]:
     return targets
 
 
-def extra_targets() -> list[tuple[str, object, dict]]:
+def extra_targets(config: dict | None = None) -> list[tuple[str, object, dict]]:
     """Return pipelines that already exist in ``src.pipeline`` (A/B/C)."""
     targets = []
     for name in EXTRA_PIPELINES:
         runner = getattr(pipeline, name, None)
         if callable(runner):
-            targets.append((name, runner, {}))
+            configured = (config or {}).get("pipelines", {})
+            defaults = getattr(pipeline, "PIPELINE_SETTINGS", {})
+            settings = configured.get(name, defaults.get(name, {}))
+            targets.append((name, runner, dict(settings)))
     return targets
 
 
@@ -421,7 +424,7 @@ def write_robustness_log(
     """One experiment-log row per pipeline and degraded condition."""
     date = datetime.now().astimezone().isoformat(timespec="seconds")
     run_rows = []
-    for name, _, _ in targets:
+    for name, _, settings in targets:
         for condition in conditions:
             if condition["noise"] == CLEAN:
                 continue
@@ -435,7 +438,7 @@ def write_robustness_log(
                     "stage": "robustness",
                     "method": f"{condition['noise']}_noise",
                     "parameters": (
-                        f"noise={condition['noise']}; "
+                        f"pipeline={settings}; noise={condition['noise']}; "
                         f"level={condition['level']:g}; noise_seed={noise_seed}"
                     ),
                     "seed": config["seed"],
@@ -705,7 +708,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     conditions = condition_grid(config)
-    targets = baseline_targets(config) + extra_targets()
+    targets = baseline_targets(config) + extra_targets(config)
     run_rows = evaluate_conditions(
         targets, dev_samples, conditions, hit_iou, noise_seed
     )
