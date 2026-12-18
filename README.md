@@ -1,5 +1,7 @@
 # PlateFinder - Car License Plate Localization (CSE281)
 
+[![tests](https://github.com/A7meddfayadd/Automatic-License-Plate-Detection/actions/workflows/tests.yml/badge.svg)](https://github.com/A7meddfayadd/Automatic-License-Plate-Detection/actions/workflows/tests.yml)
+
 Classical image-processing pipeline that locates the license plate in a photo
 of a car. Course project for **CSE281 Digital Image Processing**, Weeks 9-14.
 
