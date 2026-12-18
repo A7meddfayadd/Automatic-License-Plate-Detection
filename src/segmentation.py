@@ -150,6 +150,45 @@ def edge_map(method: str, image: np.ndarray, *, log_size: int = 5,
     return _normalise_response(response)
 
 
+def sobel_x_edge_map(image: np.ndarray) -> np.ndarray:
+    """Directional edge-strength image from the absolute Sobel ``gx`` response.
+
+    ``gx`` is the horizontal derivative (change from left to right), so it
+    responds to *vertical* edges and ignores horizontal ones. Licence-plate
+    characters are dense vertical strokes, while the clutter around a plate
+    (bumper, grille, hood line, road edge) is mostly horizontal. Dropping
+    ``gy`` keeps the first and suppresses much of the second. The full
+    magnitude returned by ``edge_map("sobel", ...)`` keeps both.
+
+    Steps:
+        1. ``gx`` = Sobel x response (NumPy, reflect-101 borders).
+        2. ``|gx|`` = absolute value, so dark-to-light and light-to-dark
+           edges count the same.
+        3. Scale so the image's own strongest response becomes 255.
+
+    Args:
+        image: 2-D grayscale ``uint8`` image (smooth it first in Pipeline A).
+
+    Returns:
+        ``uint8`` array of the same shape, 0 = no vertical edge, 255 = the
+        strongest vertical edge in this image. A flat image returns all
+        zeros. It can be passed directly to :func:`otsu_threshold` or
+        :func:`global_threshold`.
+
+    Example (Pipeline A segmentation stage)::
+
+        from src import enhancement, segmentation, morphology
+
+        smoothed = enhancement.gaussian_filter(gray, 3)       # uint8
+        edges = segmentation.sobel_x_edge_map(smoothed)       # uint8 0-255
+        _, mask = segmentation.otsu_threshold(edges)          # uint8 0/255
+        box = morphology.select_plate(
+            mask, close_size=(15, 3), open_size=(3, 3), max_area=20000)
+    """
+    image = _check_gray(image)
+    return _normalise_response(_correlate(image, _SOBEL_X))
+
+
 def global_threshold(image: np.ndarray, threshold: int = 127) -> np.ndarray:
     """Binary global threshold: pixels strictly greater than T become 255."""
     image = _check_gray(image)
