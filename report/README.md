@@ -4,7 +4,7 @@
 |---|---|
 | `report.pdf` | final report, 8 pages, two columns |
 | `report.html`, `report.css` | source of the PDF; figures come from `experiments/figures/` |
-| `slides/final_slides.pptx` | 10-minute team talk, 11 slides, speaker notes on every slide |
+| `slides/final_slides.pptx` | 10-minute team talk, 14 slides, speaker notes on every slide |
 | `slides/enhancement_slides.pptx` | longer version of the enhancement part |
 | `sections/enhancement.md` | detailed write-up of the enhancement work package |
 
