@@ -210,10 +210,10 @@ From the roles above, the commit history and the experiment log.
 | Member | Files | Experiments |
 |---|---|---|
 | Ahmed Fayad | repository, config, README, noise models, review and merge of pull requests | split and baseline check |
-| Yousif (Jooks) | `data.py`, `metrics.py`, `evaluate.py`, baselines | baselines, noise robustness |
+| Yousif Emad | `data.py`, `metrics.py`, `evaluate.py`, baselines | baselines, noise robustness |
 | Haneen Hassan | `enhancement.py` and its studies; Week 13: final pipeline, `run_pipeline.py`, `final_*.py`, CI, report | smoothing and enhancement studies, final tuning, noise and test runs |
 | Judy Mohamed | `restoration.py`, `frequency.py`, tests | filter comparison (rerun on all dev scenes by Haneen) |
-| Malak | `segmentation.py`, `segmentation_study.py`, tests | detector and threshold studies |
+| Malak Emara | `segmentation.py`, `segmentation_study.py`, tests | detector and threshold studies |
 | Habiba Medhat | `morphology.py`, `morphology_study.py`, `failure_analysis.py`, first demo | structuring elements, failure causes |
 
 Pipelines A, B and C were delivered by Ahmed Fayad in the Week-12 package.
