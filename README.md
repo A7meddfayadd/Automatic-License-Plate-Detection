@@ -158,7 +158,7 @@ src/failure_final.py            causes of the failures, 20 worst scenes
 src/*_study.py, enhancement_ablation.py   studies of the single stages
 tests/                          hand-worked and OpenCV-matched checks
 experiments/                    experiment_log.csv, tables, figures
-app/                            Gradio and Streamlit demos, public demo page
+app/                            Gradio demo, public demo page
 report/                         report PDF, slides
 ```
 
@@ -177,7 +177,6 @@ python data/get_dataset.py --archive /path/to/car-license-plate-DatasetNinja.tar
 | Run the pipeline on a photo | `python -m src.run_pipeline photo.jpg --out output` |
 | Public demo | https://huggingface.co/spaces/Hanin12/car-plate-demo (no installation) |
 | Live demo | `pip install -r app/requirements.txt` then `python app/app.py` |
-| Streamlit demo | `pip install -r app/requirements.txt -r app/requirements_streamlit.txt` then `streamlit run app/streamlit_app.py` |
 | Unit tests | `python -m unittest discover -s tests` |
 | Baselines and Pipelines A/B/C, dev split, with noise | `python -m src.evaluate` |
 | Tuning and ablations of the final pipeline | `python -m src.final_study` |
