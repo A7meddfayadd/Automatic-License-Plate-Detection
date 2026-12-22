@@ -162,6 +162,7 @@ class DevOnlyReader:
         self.read_names: list[str] = []
 
     def gray(self, sample: data.Sample) -> np.ndarray:
+        """Load a development image in gray; refuse any test image."""
         if (sample.name in self.test_names or sample.name not in self.dev_names
                 or sample.image_path.name != sample.name):
             raise PermissionError(f"refusing to read non-dev image {sample.name}")
@@ -186,6 +187,7 @@ class Variant:
 
     @property
     def variant_id(self) -> str:
+        """Short identifier of this variant for the experiment log."""
         code = {"magnitude": "MAG", "gx": "GX", "gy": "GY"}[self.edge]
         p = dict(self.params)
         if self.threshold == "otsu":
@@ -199,6 +201,7 @@ class Variant:
 
     @property
     def label(self) -> str:
+        """Readable description of this variant for the tables."""
         p = dict(self.params)
         thr = {"otsu": "Otsu",
                "global": f"global T={p.get('T')}",
@@ -395,6 +398,7 @@ def sanity_checks(rows: list[dict], results: dict, n_images: int,
                                   - results["iou"][:, reference_index]) > 1e-12))
 
     def check(name, expected, observed, tol, note):
+        """One row comparing an observed value with the expected one."""
         gap = observed - expected
         return {"name": name, "expected": expected, "observed": observed,
                 "tolerance": tol, "gap": gap,
@@ -800,6 +804,7 @@ def write_report(path: Path, rows: list[dict], checks: list[dict], context: dict
 # --------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the detector and threshold study on the development split."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--raw-dir", type=Path, default=data.RAW_DIR,
                         help="dataset folder with img/ and ann/ (default: data/raw/ds)")

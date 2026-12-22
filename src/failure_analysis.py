@@ -201,6 +201,7 @@ def write_markdown(records: list[dict], config: dict, split: str, path: Path,
                      f"{FIXES[cause]} |")
 
     def median(rows: list[dict], key: str) -> float:
+        """Median of one column over the given rows, 0 when there are none."""
         return float(np.median([r[key] for r in rows])) if rows else 0.0
 
     lines += [
@@ -231,6 +232,7 @@ def write_markdown(records: list[dict], config: dict, split: str, path: Path,
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Classify the failures of one split and write the summary table."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--split", choices=("dev", "test"), default="dev",
                         help="test only once, in Week 13, after all tuning is frozen")

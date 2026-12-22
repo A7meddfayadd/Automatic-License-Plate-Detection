@@ -67,6 +67,7 @@ def check_layout(destination: Path) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Unpack the downloaded archive into data/raw and check its contents."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, help="downloaded tar or zip archive")
     parser.add_argument("--dest", type=Path, default=DEFAULT_DEST)

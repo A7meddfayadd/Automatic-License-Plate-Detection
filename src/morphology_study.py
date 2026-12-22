@@ -379,6 +379,7 @@ def write_results_md(rows: list[dict], best: dict, n_scenes: int) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the structuring-element study on the development split."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.parse_args(argv)
 
