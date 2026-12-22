@@ -25,14 +25,10 @@ from functools import lru_cache
 from pathlib import Path
 
 import cv2
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import yaml
 
-from . import data, pipeline
+from . import data, fast_pipeline, pipeline
 
 CONFIG_PATH = data.PROJECT_ROOT / "configs" / "final.yaml"
 STAGE_TITLES = (
@@ -76,13 +72,19 @@ def draw_box(gray: np.ndarray, box: tuple[int, int, int, int] | None) -> np.ndar
     return marked
 
 
-def run(image: str | Path | np.ndarray, settings: dict | None = None) -> dict:
+def run(
+    image: str | Path | np.ndarray,
+    settings: dict | None = None,
+    *,
+    fast: bool = False,
+) -> dict:
     """Apply the full pipeline to one photo.
 
     Args:
         image: path of an image file, or an RGB / grayscale array.
         settings: keyword arguments of ``pipeline_final``; default is the saved
             final configuration.
+        fast: use the accelerated implementation of the saved configuration.
 
     Returns:
         ``box`` (``(x1, y1, x2, y2)`` or ``None``), ``decision`` (text), ``output``
@@ -94,7 +96,8 @@ def run(image: str | Path | np.ndarray, settings: dict | None = None) -> dict:
     else:
         gray = to_gray(image)
     begin = time.perf_counter()
-    result = pipeline.pipeline_final(gray, **(settings or load_settings()))
+    runner = fast_pipeline.pipeline_final_fast if fast else pipeline.pipeline_final
+    result = runner(gray, **(settings or load_settings()))
     total = (time.perf_counter() - begin) * 1000.0
     box = tuple(int(v) for v in result.boxes[0]) if len(result.boxes) else None
     if box is None:
@@ -108,6 +111,11 @@ def run(image: str | Path | np.ndarray, settings: dict | None = None) -> dict:
 
 def save_stages(result: dict, path: Path, title: str = "") -> None:
     """Figure with the image after every stage and the marked output."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     panels = [(result["stages"][key], text) for key, text in STAGE_TITLES]
     panels.append((result["output"], result["decision"]))
     figure, axes = plt.subplots(2, 4, figsize=(17, 7.5))
@@ -128,6 +136,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("images", nargs="+", type=Path, help="photo files")
     parser.add_argument("--out", type=Path, default=Path("output"), help="output folder")
     parser.add_argument("--config", type=Path, default=CONFIG_PATH)
+    parser.add_argument(
+        "--fast", action="store_true", help="use the accelerated final configuration"
+    )
     args = parser.parse_args(argv)
     missing = [str(path) for path in args.images if not path.is_file()]
     if missing:
@@ -136,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     rows = []
     for path in args.images:
-        result = run(path, settings)
+        result = run(path, settings, fast=args.fast)
         marked = cv2.cvtColor(result["output"], cv2.COLOR_RGB2BGR)
         ok, encoded = cv2.imencode(".png", marked)
         if not ok:
