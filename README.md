@@ -217,8 +217,3 @@ From the roles above, the commit history and the experiment log.
 
 Pipelines A, B and C were delivered by Ahmed Fayad in the Week-12 package.
 
-## Use of AI tools
-
-An AI coding assistant (Claude) was used as a help with code, experiments and drafting
-text, including the Week-13 integration, report and slides. Details are in the report.
-Each member explains their own part.
