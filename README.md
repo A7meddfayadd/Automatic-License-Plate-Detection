@@ -7,7 +7,8 @@ of a car. Course project for **CSE281 Digital Image Processing**, Weeks 9-14.
 
 **Status:** final pipeline frozen in `configs/final.yaml` and scored once the tuning was
 over. Report: [`report/report.pdf`](report/report.pdf). Slides:
-[`report/slides/final_slides.pptx`](report/slides/final_slides.pptx).
+[`report/slides/final_slides.pptx`](report/slides/final_slides.pptx). Demo video:
+[`report/demo_video.mp4`](report/demo_video.mp4) (recorded on the public demo).
 
 | Pipeline | Test IoU (90 scenes) | Test hit@0.5 | Dev IoU (209 scenes) |
 |---|---:|---:|---:|
