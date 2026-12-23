@@ -72,8 +72,7 @@ The 433 files collapse to **299 unique scenes** (85 duplicate groups, 219
 files). Copies carry slightly different boxes: matched-box IoU median 0.825,
 10th percentile 0.671, 3.4 % below 0.5. The split therefore operates on
 duplicate groups, one canonical copy per group is evaluated, and 134 redundant
-files are excluded. This imposes a label-noise ceiling of about 0.17 IoU on any
-detector and is reported with the results.
+files are excluded. 
 
 ## Data split, baselines and image analysis
 
