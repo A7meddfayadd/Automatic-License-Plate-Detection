@@ -196,7 +196,7 @@ the same API.
 | # | Role | Name | First work package |
 |---|---|---|---|
 | 1  | Tech Lead | ahmed | problem framing, repository, config, integration, review |
-| 2  | Data & Baseline Engineer | jooks | loader, duplicate audit, split, metrics, both baselines |
+| 2  | Data & Baseline Engineer | yousif | loader, duplicate audit, split, metrics, both baselines |
 | 3  | Enhancement Engineer | haneen | histograms, contrast, resolution/gray-level study |
 | 4  | Restoration & Frequency Engineer | judy | noise model analysis, spectra, illumination study |
 | 5  | Segmentation Engineer | malak | criteria audit, baseline/threshold review |
